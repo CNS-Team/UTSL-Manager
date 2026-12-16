@@ -94,6 +94,9 @@ public sealed partial class MainWindow {
             await SelectTarget(fixtureIds[0]);
             Check("stopped-target-becomes-editable", SaveRuntimeButton.IsEnabled && RuntimeEnabled.IsEnabled && EngineVersion.IsEnabled);
             Check("empty-initial-selection", runtimePlugins.Count == 0 && RuntimeEnabled.IsChecked == false);
+            ShowArchivedPlugins.IsChecked = true;
+            await Wait(() => ArtifactList.Items.Cast<ArtifactChoice>().Any(row => row.Artifact.Sha256 == a1.Sha256));
+            Check("history-toggle-exposes-older-runtime-version", ArtifactList.Items.Cast<ArtifactChoice>().Any(row => row.Artifact.Sha256 == a1.Sha256));
             string plugins = Path.Combine(workspace.ServerDirectory(states.Single(s => s.Profile.Id == fixtureIds[0]).Profile), "plugins");
             await Task.Run(() => { Directory.CreateDirectory(plugins); File.Copy(v1, Path.Combine(plugins, Path.GetFileName(v1)), false); });
             await ConfirmImport();

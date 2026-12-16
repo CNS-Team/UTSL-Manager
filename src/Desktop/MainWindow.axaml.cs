@@ -16,7 +16,7 @@ namespace Pigeon.Manager.Desktop;
 public sealed partial class MainWindow : Window {
     readonly Workspace workspace;
     readonly HostClient client;
-    readonly DispatcherTimer polling = new() { Interval = TimeSpan.FromMilliseconds(800) };
+    readonly DispatcherTimer polling = new() { Interval = TimeSpan.FromMilliseconds(1500) };
     ServerState[] states = [];
     string? selectedId;
     string signature = "", idsSignature = "";
@@ -236,10 +236,12 @@ public sealed partial class MainWindow : Window {
         var name=Field("服务器名称",p.Name);var ports=Field("预检端口（不修改服务端配置）",string.Join(',',p.Ports));var arguments=Field("启动参数（每行一个参数）",string.Join('\n',p.Arguments),true);
         var headless=new CheckBox{Content="世界控制台不另弹窗口",IsChecked=p.HeadlessWorlds,IsEnabled=editable};panel.Children.Add(headless);
         var autoStart=new CheckBox{Content="管理后台启动时自动启动此服",IsChecked=p.AutoStart,IsEnabled=editable};panel.Children.Add(autoStart);
+        var stopWithoutWorldSave = new CheckBox { Content = "停止时不保存世界", IsChecked = p.StopWithoutWorldSave, IsEnabled = editable };
+        panel.Children.Add(stopWithoutWorldSave);
         var directory=new TextBlock{Text=workspace.ServerDirectory(p),TextWrapping=TextWrapping.Wrap,FontSize=10,Foreground=Brush.Parse("#9A9EAE")};panel.Children.Add(directory);
         var status=new TextBlock{Text=editable?"已停止":"运行中 · 只读",Foreground=Brush.Parse("#D7B27C")};panel.Children.Add(status);
         var actions=new StackPanel{Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=8};var native=new Button{Content="原生配置…"};var cancel=new Button{Content="关闭"};var save=new Button{Content="保存启动配置",IsEnabled=editable};actions.Children.Add(native);actions.Children.Add(cancel);actions.Children.Add(save);panel.Children.Add(actions);var window=Dialog("启动设置",panel,650);
-        native.Click+=async(_,_)=>await EditNativeConfig(p);cancel.Click+=(_,_)=>window.Close();save.Click+=async(_,_)=>{try{int[] parsed=(ports.Text??"").Split([',','，',' '],StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();var updated=p with{Name=name.Text?.Trim()??p.Name,Ports=parsed,Arguments=(arguments.Text??"").Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(a=>a.TrimEnd('\r')).ToArray(),HeadlessWorlds=headless.IsChecked==true,AutoStart=autoStart.IsChecked==true};var r=await client.Send(new("save-profile",p.Id,Profile:updated));status.Text=r.Message;if(r.Ok){window.Close();await RefreshState();}}catch(Exception ex){status.Text=ex.Message;}};await window.ShowDialog(this);
+        native.Click+=async(_,_)=>await EditNativeConfig(p);cancel.Click+=(_,_)=>window.Close();save.Click+=async(_,_)=>{try{int[] parsed=(ports.Text??"").Split([',','，',' '],StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();var updated=p with{Name=name.Text?.Trim()??p.Name,Ports=parsed,Arguments=(arguments.Text??"").Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(a=>a.TrimEnd('\r')).ToArray(),HeadlessWorlds=headless.IsChecked==true,AutoStart=autoStart.IsChecked==true,StopWithoutWorldSave=stopWithoutWorldSave.IsChecked==true};var r=await client.Send(new("save-profile",p.Id,Profile:updated));status.Text=r.Message;if(r.Ok){window.Close();await RefreshState();}}catch(Exception ex){status.Text=ex.Message;}};await window.ShowDialog(this);
     }
     async Task EditNativeConfig(ServerProfile p){var r=await client.Send(new("read-config",p.Id));if(!r.Ok){await Notice("原生配置",r.Message);return;}var panel=new Grid{RowDefinitions=new("Auto,*,Auto"),Margin=new(20),RowSpacing=12};panel.Children.Add(new TextBlock{Text="config/config.json",Foreground=Brush.Parse("#A8B0C8")});var text=new TextBox{Text=r.Message,AcceptsReturn=true,TextWrapping=TextWrapping.NoWrap,FontFamily=FontFamily.Parse("Cascadia Mono,Consolas"),IsReadOnly=states.First(x=>x.Profile.Id==p.Id).Identity!=null};Grid.SetRow(text,1);panel.Children.Add(text);var save=new Button{Content="备份并保存",IsEnabled=!text.IsReadOnly,HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right};Grid.SetRow(save,2);panel.Children.Add(save);var w=new Window{Title="原生配置",Width=860,Height=650,Content=panel,WindowStartupLocation=WindowStartupLocation.CenterOwner,Icon=Icon};save.Click+=async(_,_)=>{var response=await client.Send(new("save-config",p.Id,text.Text));if(response.Ok)w.Close();else await Notice("未保存",response.Message);};await w.ShowDialog(this);}
 }

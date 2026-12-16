@@ -150,11 +150,15 @@ sealed class BenchWindow : Window {
         var heartbeat=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(10)};
         heartbeat.Tick+=(_,_)=>{long now=Stopwatch.GetTimestamp();double gap=Stopwatch.GetElapsedTime(previous,now).TotalMilliseconds;intervals.Add(gap);ticks.Add(new{timestamp=now,intervalMs=gap});previous=now;};
         heartbeat.Start();await Task.Delay(40);intervals.Clear();ticks.Clear();previous=Stopwatch.GetTimestamp();
-        long renders=ConsoleBenchHooks.Latest(views[0])?.Count??0,applications=uiApplications,requests=collector.Requests,initialRevision=views[0].Session!.Frame.Revision,start=Stopwatch.GetTimestamp();
+        long renders=ConsoleBenchHooks.Latest(views[0])?.Count??0,applications=uiApplications,requests=collector.Requests,initialRevision=views[0].Session!.Frame.Revision;
+        using var process = Process.GetCurrentProcess();
+        TimeSpan processCpuStart = process.TotalProcessorTime;
+        long start=Stopwatch.GetTimestamp();
         backend.QueueHelp(corpus);input.Text="/help";send.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Painted(views[0],marker);
         var lastPaint=ConsoleBenchHooks.Latest(views[0])!;
         double elapsed=Stopwatch.GetElapsedTime(start,lastPaint.Timestamp).TotalMilliseconds;
+        double processCpuMs=(process.TotalProcessorTime-processCpuStart).TotalMilliseconds;
         await Task.Delay(35);heartbeat.Stop();
         var model=views[0].Session!;var gaps=intervals.Order().ToArray();
         var apply=ConsoleBenchHooks.LastApply(model)!;
@@ -163,6 +167,8 @@ sealed class BenchWindow : Window {
         var sample=new{lines=count,round,elapsedMs=elapsed,heartbeatIntervalMs=10,maxHeartbeatMs=gaps.LastOrDefault(),p95HeartbeatMs=gaps.Length==0?0:gaps[(int)((gaps.Length-1)*.95)],heartbeatSamples=gaps.Length,
             renderCalls=lastPaint.Count-renders,framePublications=model.Frame.Revision-initialRevision,totalFrameRevision=model.Frame.Revision,uiBatchApplications=uiApplications-applications,collectionNotifications=0,parsedChunks=model.ParseCount,collectorRequests=collector.Requests-requests,retainedLines=retained,
             historyLimit=2000,visibleRows=model.Frame.Lines.Length,autoBottom=tail,parserThread=model.ParserThreadId,uiThread,rawPath=raw,rawBytes=new FileInfo(raw).Length,rawSha256=Hashes.FileSha(raw),
+            processCpuMs,processCpuPercentOfOneCore=elapsed>0?processCpuMs/elapsed*100:0,
+            processCpuPercentOfMachine=elapsed>0?processCpuMs/elapsed*100/Environment.ProcessorCount:0,logicalProcessors=Environment.ProcessorCount,
             applyMs=apply.DurationMs,parseMs=apply.ParseMs,viewportMs=apply.ViewportMs,plainTextMs=apply.PlainTextMs,sendAcceptMs=Stopwatch.GetElapsedTime(start,backend.HelpAccepted).TotalMilliseconds,
             collectorWaitMs=Stopwatch.GetElapsedTime(backend.HelpAccepted,backend.LastDataRead).TotalMilliseconds,
             ipcAndApplyMs=Stopwatch.GetElapsedTime(backend.LastDataRead,apply.Timestamp).TotalMilliseconds,

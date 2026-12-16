@@ -57,20 +57,61 @@ public sealed partial class SharedRuntime {
         new("CustomPlayer", "1553B4B3BFD332A79148B53EEDCBB8B8E8EC6301AE51F921B8E4D3666BBF67F3", "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
     ];
     sealed record VerifiedProviderCombination(string CodeFingerprint, VerifiedProvider[] Providers);
+    const string PigeonGameNoSaveOwner = "719260782145BBDAB5592F2465CF1D22F94A0CECB0DD546B2D6C66C2892D45F8";
+    const string CustomPlayerSqliteOwner = "F82B048BC4BE4352D1F7B8AE31527D296899D908581E00D50426E6A9A1260203";
+    const string PigeonGameCustomPlayerMySqlOwner = "8EC91C0E86D2F86CA27200D5C8D84666FEC0E8C442BC1C0D5B0544825E2CE9E8";
     // Each complete code/owner/support tuple is verified through the actual
     // ModuleAssemblyLoader in an independent process. Never cross-pair a provider
     // revision with a different engine unless that exact tuple was independently
     // verified. Unknown code, owner and support combinations remain rejected.
+    const string PigeonGame1462Owner = "8B52A0A30782A8C7E7D062ACFC4D0CFBEEA66693B1CEA84B15EF3F2BAA806949";
     static readonly VerifiedProviderCombination[] VerifiedProviderCombinations = [
+        // Terraria 1.4.6.2, run101. Both modules loaded together in the r40 three-world host.
+        new("2B0FBC4F6F9B1DE197AA2928BAEBE31FBC45DFB63BE174047F29BB91CF0E4DAE", [
+            new("TShockAPI", PigeonGame1462Owner, "6DB985515CD2B8E5E98E751AE4655643F1CF401FC9DA2B18BB698C7963A2513A"),
+            new("CustomPlayer", PigeonGameCustomPlayerMySqlOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
         new("8671696C08B0567DDD60F1798D7E0D0305F8820DA1D56394449E0DC6E01CA606", OriginalProviders),
+        // PigeonGame: no-save TShock, unchanged CustomPlayer, and all three city worlds.
+        new("8671696C08B0567DDD60F1798D7E0D0305F8820DA1D56394449E0DC6E01CA606", [
+            OriginalProviders[0] with { OwnerSha256 = PigeonGameNoSaveOwner },
+            OriginalProviders[1]
+        ]),
+        new("8671696C08B0567DDD60F1798D7E0D0305F8820DA1D56394449E0DC6E01CA606", [
+            OriginalProviders[0] with { OwnerSha256 = PigeonGameNoSaveOwner },
+            OriginalProviders[1] with { OwnerSha256 = CustomPlayerSqliteOwner }
+        ]),
+        // PigeonGame MySQL candidate. The real loader verified both providers
+        // with this engine and the original support fingerprints.
+        new("8671696C08B0567DDD60F1798D7E0D0305F8820DA1D56394449E0DC6E01CA606", [
+            OriginalProviders[0] with { OwnerSha256 = PigeonGameNoSaveOwner },
+            OriginalProviders[1] with { OwnerSha256 = PigeonGameCustomPlayerMySqlOwner }
+        ]),
+        // ConsoleClient ConPTY candidate with the main-city MySQL provider.
+        new("12908E100C41E29FDAF36947B34A8F25B63AF6CC9D57DD34949C091C7827CD7C", [
+            OriginalProviders[0] with { OwnerSha256 = PigeonGameNoSaveOwner },
+            OriginalProviders[1] with { OwnerSha256 = PigeonGameCustomPlayerMySqlOwner }
+        ]),
         new("A0D5C4D653E701A06FBE6A73D4412D0D52277E17750E69B7D990D9435B592F14", OriginalProviders),
         new("447AFF38BE391386125290A130597502792EFCE983EA5EEDF97ECD0215BD7ED7", [
             new("TShockAPI", "045B13ED39F4F7D0D8E891E1EDC523E09AD58E43DEB4E15BD476FB552A8A030E", "419FA9BFE466C697022B259AB6DBF1F8CC29063FDF27F9FE81415B3A61DE331F"),
             OriginalProviders[1]
         ]),
+        new("447AFF38BE391386125290A130597502792EFCE983EA5EEDF97ECD0215BD7ED7", [
+            new("TShockAPI", "045B13ED39F4F7D0D8E891E1EDC523E09AD58E43DEB4E15BD476FB552A8A030E", "419FA9BFE466C697022B259AB6DBF1F8CC29063FDF27F9FE81415B3A61DE331F"),
+            new("CustomPlayer", "08C41902A04ED967D9C49FA6517E774457C09D0BA52E5B6C8F527297D043F0EB", "50D1772B00EFADF9B0EE919B7202FD9DA6862ACB365E3047F2471ED19E968281")
+        ]),
         new("2F23014A107D07DD3DEFBC84AA4B45FF3EFEE22F5A60FEB907F0D49E299A31E1", [
             new("TShockAPI", "781A83BC49508CF568528303759E2990426443C56CC5665647BB0590C249A48F", "02F6FC2ADAC769F1841B2BE806E6A5532E50781940978FAD72B939467E5F1F8B"),
             OriginalProviders[1]
+        ]),
+        new("2F23014A107D07DD3DEFBC84AA4B45FF3EFEE22F5A60FEB907F0D49E299A31E1", [
+            new("TShockAPI", "045B13ED39F4F7D0D8E891E1EDC523E09AD58E43DEB4E15BD476FB552A8A030E", "419FA9BFE466C697022B259AB6DBF1F8CC29063FDF27F9FE81415B3A61DE331F"),
+            new("CustomPlayer", "08C41902A04ED967D9C49FA6517E774457C09D0BA52E5B6C8F527297D043F0EB", "50D1772B00EFADF9B0EE919B7202FD9DA6862ACB365E3047F2471ED19E968281")
+        ]),
+        new("2F23014A107D07DD3DEFBC84AA4B45FF3EFEE22F5A60FEB907F0D49E299A31E1", [
+            new("TShockAPI", "781A83BC49508CF568528303759E2990426443C56CC5665647BB0590C249A48F", "02F6FC2ADAC769F1841B2BE806E6A5532E50781940978FAD72B939467E5F1F8B"),
+            new("CustomPlayer", "08C41902A04ED967D9C49FA6517E774457C09D0BA52E5B6C8F527297D043F0EB", "50D1772B00EFADF9B0EE919B7202FD9DA6862ACB365E3047F2471ED19E968281")
         ]),
         // Common TShockAPI binary: actual DB47 loader/provider checks and native
         // 100-check matrix passed offline on 2026-10-24; complete Prepare is tested

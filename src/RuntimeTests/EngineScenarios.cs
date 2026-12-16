@@ -26,6 +26,23 @@ static class EngineScenarios {
         }
     }
     public static async Task Run(Evidence e, string output, string package, string v1, string v2) {
+        await e.Scenario("engine/root-app-code-directory", () => {
+            var f = new ServerFixture(Path.Combine(output, "engine-root-app-code"), package, 1);
+            AddDependencies(f.Source(0), v1);
+            string app = Path.Combine(f.Source(0), "app");
+            Directory.CreateDirectory(app);
+            File.Copy(v1, Path.Combine(app, "UnifierTSL.ConsoleClient.exe"));
+            var library = new EngineLibrary(f.Workspace);
+            var artifact = library.Import(f.Profiles[0]);
+            f.Runtime.SaveSelection(f.Profiles[0], new(true, [], artifact.Revision));
+            var launch = f.Prepare(0);
+            var manifest = Json.Decode<RuntimeManifest>(File.ReadAllText(launch.ManifestPath));
+            e.Check("engine/root-app-code-copied-from-selected-engine",
+                manifest.Files.Any(file => file.Path == "app/UnifierTSL.ConsoleClient.exe")
+                && File.Exists(Path.Combine(launch.Directory, "app/UnifierTSL.ConsoleClient.exe")));
+            return Task.CompletedTask;
+        });
+
         await e.Scenario("engine/revisions", async () => {
             var f = new ServerFixture(Path.Combine(output, "engine-revisions"), package);
             AddDependencies(f.Source(0), v1); AddDependencies(f.Source(1), v1);

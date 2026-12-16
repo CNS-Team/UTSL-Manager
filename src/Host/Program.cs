@@ -5,6 +5,11 @@ using Pigeon.Manager.Host;
 
 if (args.Length != 2 || args[0] != "--root") return;
 var workspace = new Workspace(args[1]);
+string bundledRuntime = Path.Combine(workspace.Dependencies, "Runtime");
+if (File.Exists(Path.Combine(bundledRuntime, "dotnet.exe"))) {
+    Environment.SetEnvironmentVariable("DOTNET_ROOT", bundledRuntime);
+    Environment.SetEnvironmentVariable("DOTNET_ROOT_X64", bundledRuntime);
+}
 // A file lock covers interactive and SSH sessions alike; a Local mutex does not.
 FileStream hostLock;
 try { hostLock = new FileStream(Path.Combine(workspace.Data, "host.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }

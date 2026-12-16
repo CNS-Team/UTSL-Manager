@@ -17,6 +17,8 @@ sealed class ServerManager(Workspace workspace) {
         public string? Error;
         public string State = "STOPPED";
         public string? WorldPipe;
+        public string? ShutdownPipe;
+        public int? ExitCode;
         public Task Exit = Task.CompletedTask;
         public Task Cleanup = Task.CompletedTask;
         public bool OffSent;
@@ -88,7 +90,7 @@ sealed class ServerManager(Workspace workspace) {
         // Native full-path detection survives a missing marker or selection change.
         // Detection only denies duplicates; it never confers process ownership.
         if (string.Equals(Path.GetFullPath(Path.Combine(readable, profile.Executable)), executable, StringComparison.OrdinalIgnoreCase)) return true;
-        string slots = Path.Combine(workspace.Root, "Core", "Runtime", ".manager-slots", profile.Id);
+        string slots = Path.Combine(workspace.Sandboxes, ".manager-slots", profile.Id);
         if (new[] { "previous", "pending" }.Any(slot => string.Equals(
             Path.GetFullPath(Path.Combine(slots, slot, profile.Executable)), executable, StringComparison.OrdinalIgnoreCase))) return true;
         string[] readableParts = Path.GetRelativePath(readable, executable).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
@@ -150,7 +152,7 @@ sealed class ServerManager(Workspace workspace) {
                 if (request.Action == "force-stop" && (request.Identity == null
                     || !sessions.TryGetValue(profiles[0].Id, out var s) || s.Terminal is not { } t
                     || request.Identity != t.Identity || !t.Identity.IsCurrent())) return new(false, "精确进程身份不匹配，拒绝停止");
-                stopQueue = new(true, Message: "取消启动队列后，逐服保存并停止所属进程；外部进程将跳过", Order: profiles.Select(p => p.Id).ToArray());
+                stopQueue = new(true, Message: "取消启动队列后，按各服设置逐个停止所属进程；外部进程将跳过", Order: profiles.Select(p => p.Id).ToArray());
                 startupCancellation?.Cancel();
                 var pendingStartup = startupTask;
                 operation = Task.Run(() => RunStopQueue(profiles, pendingStartup, request.Action == "stop-all"));
@@ -415,7 +417,8 @@ sealed class ServerManager(Workspace workspace) {
                         // REST exception text can contain a token. Keep diagnostics structural.
                         string detail = e is IOException ? e.Message : "STOP_FAILED：" + e.GetType().Name;
                         session.Error = detail;
-                        if (session.State is not ("STOP_SAVE_FAILED" or "STOP_IDENTITY_CHANGED")) session.State = "STOP_FAILED";
+                        if (session.State is not ("STOP_SAVE_FAILED" or "STOP_IDENTITY_CHANGED" or
+                            "STOP_NATIVE_FAILED_PRESERVED" or "STOP_NATIVE_EXIT_FAILED")) session.State = "STOP_FAILED";
                         results.Add(profile.Id + ": " + session.State + " " + detail);
                         workspace.Audit("stop-failed", profile.Id, new { terminal.Identity, session.State, detail });
                     }
@@ -440,9 +443,11 @@ sealed class ServerManager(Workspace workspace) {
             if (!Current()) { session.State = "STOP_IDENTITY_CHANGED"; throw new IOException("STOP_IDENTITY_CHANGED：拒绝操作已变化的所属终端或进程"); }
         }
         RequireCurrent();
+        if (session.ShutdownPipe is not null)
+            return await StopManaged(profile, session, terminal);
         var exited = session.Exit;
         var cleanup = session.Cleanup;
-        if (!session.OffSent) {
+        if (!session.OffSent && !profile.StopWithoutWorldSave) {
             session.State = "SAVING"; session.Error = null;
             try {
                 using var readiness = new WorldReadiness(workspace.ServerDirectory(profile));
@@ -463,9 +468,14 @@ sealed class ServerManager(Workspace workspace) {
         var deadlineOff = Task.Delay(TimeSpan.FromSeconds(20));
         if (!session.OffSent) {
             RequireCurrent(); session.OffSent = true; // Before scheduling the potentially blocking pipe write.
+            string stopCommand = profile.StopWithoutWorldSave ? "/off-nosave\r" : "/off\r";
+            if (profile.StopWithoutWorldSave) {
+                session.StopSaveDetail = "WORLD_SAVE_SKIPPED_BY_PROFILE";
+                workspace.Audit("stop-world-save-skipped-by-profile", profile.Id, terminal.Identity);
+            }
             workspace.Audit("graceful-stop-once", profile.Id, terminal.Identity);
             _ = Task.Run(() => {
-                try { if (Current()) terminal.Write("/off\r"); }
+                try { if (Current()) terminal.Write(stopCommand); }
                 catch (Exception e) { workspace.Audit("stop-off-write-failed", profile.Id, new { terminal.Identity, error = e.GetType().Name }); }
             });
         }
@@ -485,6 +495,34 @@ sealed class ServerManager(Workspace workspace) {
         session.State = "STOPPED"; session.Error = null;
         return "STOPPED; " + session.StopSaveDetail;
     }
+
+    async Task<string> StopManaged(ServerProfile profile, Session session, ConPty terminal) {
+        session.State = "STOPPING";
+        session.Error = null;
+        try {
+            if (!session.OffSent) {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await ManagedShutdownChannel.RequestAsync(session.ShutdownPipe!, terminal.Identity,
+                    saveWorlds: !profile.StopWithoutWorldSave, deadline.Token);
+                session.OffSent = true;
+                workspace.Audit("managed-shutdown-accepted", profile.Id,
+                    new { terminal.Identity, SaveWorlds = !profile.StopWithoutWorldSave });
+            }
+            await session.Cleanup.WaitAsync(TimeSpan.FromSeconds(90));
+            workspace.Audit("managed-shutdown-exited", profile.Id, new { terminal.Identity, session.ExitCode });
+            if (session.ExitCode != 0)
+                throw new IOException("MANAGED_SHUTDOWN_EXIT_FAILED：退出码 " + session.ExitCode);
+            return "STOPPED; MANAGED_SHUTDOWN_EXIT_0";
+        } catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException or UnauthorizedAccessException) {
+            session.State = terminal.Identity.IsCurrent() ? "STOP_NATIVE_FAILED_PRESERVED" : "STOP_NATIVE_EXIT_FAILED";
+            session.Error = error is TimeoutException or OperationCanceledException
+                ? "MANAGED_SHUTDOWN_TIMEOUT：等待本机退出请求或进程收尾超时"
+                : error.Message;
+            workspace.Audit("managed-shutdown-failed", profile.Id, new { terminal.Identity, session.State, session.Error });
+            throw new IOException(session.Error, error);
+        }
+    }
+
     ConPty Launch(ServerProfile profile, Session session, CancellationToken cancel, RuntimeLaunch launch) {
         string exe = launch.Executable;
         if (!File.Exists(exe)) throw new IOException("服务端程序缺失");
@@ -494,8 +532,10 @@ sealed class ServerManager(Workspace workspace) {
         }
         session.State = "STARTING"; session.Error = null;
         session.OffSent = false; session.StopSaveDetail = null;
+        session.ExitCode = null;
         ConPty terminal;
         session.WorldPipe = "UTSLWorlds_" + Guid.NewGuid().ToString("N");
+        session.ShutdownPipe = profile.UseManagedLauncherShutdown ? "UTSLShutdown_" + Guid.NewGuid().ToString("N") : null;
         cancel.ThrowIfCancellationRequested();
         FileStream lease;
         try {
@@ -505,7 +545,8 @@ sealed class ServerManager(Workspace workspace) {
         try {
             cancel.ThrowIfCancellationRequested();
             if (External(profile) != null) throw new IOException("原服已存在运行代次，拒绝重复启动");
-            terminal = new(exe, launch.Directory, profile.Arguments, profile.HeadlessWorlds, session.WorldPipe);
+            string? savePath = workspace.Compact ? launch.Directory : null;
+            terminal = new(exe, launch.Directory, profile.Arguments, profile.HeadlessWorlds, session.WorldPipe, session.ShutdownPipe, savePath);
         }
         catch { lease.Dispose(); session.State = "ERROR"; throw; }
         session.Terminal = terminal; session.Launch = launch;
@@ -515,12 +556,15 @@ sealed class ServerManager(Workspace workspace) {
         session.Cleanup = Task.Run(async () => {
             try {
                 await exited;
+                session.ExitCode = terminal.Process.ExitCode;
                 await Task.Run(terminal.Dispose); await drain;
                 Append(profile.Id, session, "\r\n[manager] 进程已退出\r\n");
             } finally {
                 lease.Dispose();
                 lock (lifecycleSync) {
-                    if (ReferenceEquals(session.Terminal, terminal)) { session.Terminal = null; session.WorldPipe = null; session.State = "STOPPED"; }
+                    if (ReferenceEquals(session.Terminal, terminal)) {
+                        session.Terminal = null; session.WorldPipe = null; session.ShutdownPipe = null; session.State = "STOPPED";
+                    }
                 }
             }
         });

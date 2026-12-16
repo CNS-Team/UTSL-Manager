@@ -60,7 +60,7 @@ sealed class ConsoleCollector : IDisposable {
                     }
                     Volatile.Write(ref latest, new(selected.Version, worlds, panes.ToArray()));
                 }
-                await Task.Delay(selected.Visible ? 250 : 750, quit.Token).ConfigureAwait(false);
+                await Task.Delay(selected.Visible ? 350 : 750, quit.Token).ConfigureAwait(false);
             } catch (OperationCanceledException) when (quit.IsCancellationRequested) { break; }
             catch {
                 // IPC timeouts do not block lifecycle requests or post errors every tick.

@@ -192,6 +192,32 @@ foreach (bool all in new[] { true, false }) {
         await CleanupStop(ws, client, name);
     }
 }
+{
+    const string name = "fixed-city-stop";
+    var (ws, profiles, client) = StopFixture(name);
+    await client.EnsureStarted();
+    try {
+        var city = profiles[0] with { StopWithoutWorldSave = true };
+        var updated = await client.Send(new("save-profile", city.Id, Profile: city));
+        Check(name + "-profile-option-isolated", updated.Ok
+            && ws.Load().Single(p => p.Id == city.Id).StopWithoutWorldSave
+            && !ws.Load().Single(p => p.Id == profiles[1].Id).StopWithoutWorldSave);
+        Flag(ws, city, "probe-save-mode.txt", "http-fail");
+        await client.Send(new("start-all")); await Wait(client);
+        Check(name + "-both-fixtures-running", (await client.Send(new("list"))).Servers!.All(s => s.State == "RUNNING"));
+        Check(name + "-stop-all-accepted", (await client.Send(new("stop-all"))).Ok);
+        var stopped = await WaitStop(client);
+        Check(name + "-both-exited", stopped.Servers!.All(s => s.Identity == null));
+        Check(name + "-city-no-rest-save-and-one-nosave", ProbeEvents(ws, city)
+            .Select(e => e.GetProperty("action").GetString())
+            .Where(action => action is "save" or "off" or "off-nosave").SequenceEqual(["off-nosave"]));
+        Check(name + "-survival-three-saves-and-one-off", ProbeEvents(ws, profiles[1])
+            .Select(e => e.GetProperty("action").GetString())
+            .Where(action => action is "save" or "off" or "off-nosave").SequenceEqual(["save", "save", "save", "off"]));
+        Check(name + "-no-forced-exit", !Events(Path.Combine(ws.Data, "actions.jsonl"))
+            .Any(e => e.GetProperty("action").GetString() == "stop-residual-single-pid"));
+    } finally { await CleanupStop(ws, client, name); }
+}
 foreach (string mode in new[] { "status-fail", "body-fail", "nested-fail", "http-fail" }) {
     string name = "save-" + mode;
     var (ws, profiles, client) = StopFixture(name, 1);

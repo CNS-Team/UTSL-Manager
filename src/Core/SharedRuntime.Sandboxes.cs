@@ -21,7 +21,7 @@ public sealed partial class SharedRuntime {
     sealed record SandboxIndex(int Schema, string Workspace, string ProfileId, string Folder,
         string ServerDirectory, SandboxOwner? Current, SandboxOwner? Previous);
     sealed record SandboxPaths(string Current, string Previous, string Pending, string Index, SandboxIndex State);
-    string SandboxSlotRoot(ServerProfile profile) => Safe(workspace.Root, "Core/Runtime/.manager-slots/" + profile.Id);
+    string SandboxSlotRoot(ServerProfile profile) => Safe(workspace.Sandboxes, ".manager-slots/" + profile.Id);
     string SandboxIndexPath(ServerProfile profile) { ValidateId(profile.Id); return Safe(workspace.Data, "runtime-slots/" + profile.Id + ".json"); }
     public bool NamedSandboxesEnabled(ServerProfile profile) => File.Exists(SandboxIndexPath(profile));
     void AssertNoSandboxTransaction(ServerProfile profile) {
@@ -84,7 +84,7 @@ public sealed partial class SharedRuntime {
         // Fresh native scan, including old run-N/GUID generations without a marker.
         string named = workspace.RuntimeRoot(profile);
         string old = Safe(workspace.Root, "Runtime/" + profile.Id);
-        string slots = Safe(workspace.Root, "Core/Runtime/.manager-slots/" + profile.Id);
+        string slots = Safe(workspace.Sandboxes, ".manager-slots/" + profile.Id);
         foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(profile.Executable))) using (process) {
             try {
                 if (process.HasExited) continue;
@@ -101,7 +101,7 @@ public sealed partial class SharedRuntime {
         if (profile.Folder.Equals(".manager-slots", StringComparison.OrdinalIgnoreCase))
             throw new IOException("BLOCKED_SANDBOX_RESERVED_FOLDER");
         string current = workspace.RuntimeRoot(profile);
-        string slots = Safe(workspace.Root, "Core/Runtime/.manager-slots/" + profile.Id);
+        string slots = Safe(workspace.Sandboxes, ".manager-slots/" + profile.Id);
         string previous = Safe(slots, "previous"), pending = Safe(slots, "pending");
         string index = Safe(workspace.Data, "runtime-slots/" + profile.Id + ".json");
         var state = new SandboxIndex(1, workspace.Root, profile.Id, profile.Folder, source, null, null);

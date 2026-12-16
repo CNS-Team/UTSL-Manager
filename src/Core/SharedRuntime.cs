@@ -25,7 +25,7 @@ public sealed partial class SharedRuntime(Workspace workspace) {
     sealed record CodeFile(string Path, string Source, long Bytes, string Sha256, bool Share);
     sealed record PreparedPlugin(PluginArtifact Artifact, string Source, string Destination, ModuleMetadata Metadata);
 
-    string Store => CreateDirectory(Safe(workspace.Data, "Library/Plugins"));
+    string Store => CreateDirectory(Safe(workspace.LibraryRoot, "Library/Plugins"));
     ReadableLibrary PluginStore => new(Store);
     static string PluginKey(PluginArtifact a) => a.Sha256 + "/" + a.FileName.ToUpperInvariant();
     string SelectionPath(ServerProfile profile) {

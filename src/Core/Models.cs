@@ -24,6 +24,10 @@ public sealed record ServerProfile {
     public int[] Ports { get; set; } = [];
     public bool HeadlessWorlds { get; set; } = true;
     public bool AutoStart { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StopWithoutWorldSave { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UseManagedLauncherShutdown { get; set; }
     public int StartupTimeoutSeconds { get; set; } = 600;
 }
 public sealed record ProcessIdentity(int Pid, long StartedUtcTicks, string Executable) {

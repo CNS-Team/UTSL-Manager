@@ -71,7 +71,7 @@ public sealed partial class SharedRuntime {
             throw new IOException("BLOCKED_MODULE_PATH_COLLISION");
         return result;
     }
-    string SupportStore => CreateDirectory(Safe(workspace.Data, "Library/Dependencies"));
+    string SupportStore => CreateDirectory(Safe(workspace.LibraryRoot, "Library/Dependencies"));
     string SupportObject(SupportFile file) {
         ValidateHash(file.Sha256); ValidateRelative(file.Path);
         var store = new ReadableLibrary(SupportStore);
@@ -93,7 +93,7 @@ public sealed partial class SharedRuntime {
     }
     string BindingPath(string sha) {
         ValidateHash(sha);
-        var store = new ReadableLibrary(CreateDirectory(Safe(workspace.Data, "Library/Modules")));
+        var store = new ReadableLibrary(CreateDirectory(Safe(workspace.LibraryRoot, "Library/Modules")));
         string path = store.Find(sha) ?? store.Reserve(sha, "Module", "binding.json");
         string old = Safe(workspace.Library, ".module-support/" + sha + ".json");
         if (!File.Exists(path) && File.Exists(old)) {
@@ -278,9 +278,14 @@ public sealed partial class SharedRuntime {
                 if (!resolved && VerifiedOptionalSupportReference(file, name)
                     && plugins.Any(p => p.Artifact.Sha256 is
                         "5A443304C68C97F2ABAD251DA1688EF5EB62D1F36B515582DEC19E21A5F31794" or
+                        PigeonGameNoSaveOwner or
+                        PigeonGame1462Owner or
                         "045B13ED39F4F7D0D8E891E1EDC523E09AD58E43DEB4E15BD476FB552A8A030E" or
                         "781A83BC49508CF568528303759E2990426443C56CC5665647BB0590C249A48F")
-                    && plugins.Any(p => p.Artifact.Sha256 == "1553B4B3BFD332A79148B53EEDCBB8B8E8EC6301AE51F921B8E4D3666BBF67F3")) continue;
+                    && plugins.Any(p => p.Artifact.Sha256 is
+                        "1553B4B3BFD332A79148B53EEDCBB8B8E8EC6301AE51F921B8E4D3666BBF67F3" or
+                        "08C41902A04ED967D9C49FA6517E774457C09D0BA52E5B6C8F527297D043F0EB" or
+                        CustomPlayerSqliteOwner or PigeonGameCustomPlayerMySqlOwner)) continue;
                 if (!resolved) throw new IOException("MISSING_MODULE_SUPPORT: " + file.Path + " -> " + name);
             }
         }

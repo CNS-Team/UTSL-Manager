@@ -12,7 +12,7 @@ public sealed record EngineManifest(string Revision, string Name, string Version
 // configuration, plugins, worlds and player databases never enter this store.
 public sealed class EngineLibrary(Workspace workspace) {
     static readonly HashSet<string> CodeDirectories = new(StringComparer.OrdinalIgnoreCase) {
-        "lib", "runtimes", "bin", "x64", "x86", "arm64", "i18n", "locales", "localization", "languages", "refs"
+        "lib", "runtimes", "bin", "app", "x64", "x86", "arm64", "i18n", "locales", "localization", "languages", "refs"
     };
     // Retrieved UTSL packages keep additional native/managed code here. Never
     // include the entire Core directory: its config/data remain per server.
@@ -28,7 +28,7 @@ public sealed class EngineLibrary(Workspace workspace) {
         || path.Replace('\\', '/').StartsWith("lib/Saves/", StringComparison.OrdinalIgnoreCase);
     string Store {
         get {
-            string path = Workspace.Under(workspace.Root, "Core/Engines");
+            string path = Workspace.Under(workspace.Dependencies, "Core/Engines");
             Directory.CreateDirectory(path); return path;
         }
     }
@@ -49,7 +49,7 @@ public sealed class EngineLibrary(Workspace workspace) {
     (EngineArtifact Artifact, EngineManifest Manifest) Read(string revision, bool verifyFiles) {
         ValidateRevision(revision);
         string? entry = Objects.Find(revision);
-        string directory = entry != null ? Path.GetDirectoryName(entry)! : Workspace.Under(workspace.Root, "Core/.store/" + revision);
+        string directory = entry != null ? Path.GetDirectoryName(entry)! : Workspace.Under(workspace.Dependencies, "Core/.store/" + revision);
         string manifestPath = Workspace.Under(directory, "engine-manifest.json");
         var manifest = Json.Decode<EngineManifest>(File.ReadAllText(manifestPath));
         if (manifest.Revision != revision || Revision(manifest) != revision || manifest.Files.Length == 0)

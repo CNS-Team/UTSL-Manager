@@ -7,6 +7,7 @@ using System.Text.Json;
 if (args.Length == 4 && args[3] == "provider") return ProviderProbe.Run(args[0], args[1], args[2]);
 if (args.Length != 3) { Console.Error.WriteLine("Usage: RuntimeModuleTests <actual-core-directory> <modules-directory> <new-result.json> [provider]"); return 2; }
 string core = Path.GetFullPath(args[0]), plugins = Path.GetFullPath(args[1]), result = Path.GetFullPath(args[2]);
+string coreAssembly = Path.Combine(core, "lib", "UnifierTSL.dll");
 if (File.Exists(result)) throw new IOException("Refuse to overwrite module results");
 var checks = new List<object>(); int passed = 0, failed = 0;
 void Check(string name, bool pass, object? detail = null) {
@@ -16,15 +17,15 @@ void Check(string name, bool pass, object? detail = null) {
 string Sha(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 var before = Directory.GetFiles(plugins, "*.dll", SearchOption.AllDirectories).ToDictionary(path => Path.GetFileName(path), Sha);
 try {
-    var resolver = new AssemblyDependencyResolver(Path.Combine(core, "UnifierTSL.dll"));
+    var resolver = new AssemblyDependencyResolver(coreAssembly);
     AssemblyLoadContext.Default.Resolving += (_, name) => {
         string? path = resolver.ResolveAssemblyToPath(name);
-        path ??= new[] { core, Path.Combine(core, "Core/bin"), Path.Combine(core, "Core/app"), Path.Combine(core, "Core/lib") }
+        path ??= new[] { core, Path.Combine(core, "lib"), Path.Combine(core, "Core/bin"), Path.Combine(core, "Core/app"), Path.Combine(core, "Core/lib") }
             .Select(directory => Path.Combine(directory, name.Name + ".dll")).FirstOrDefault(File.Exists);
         return path is null ? null : AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
     };
-    var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(core, "UnifierTSL.dll"));
-    Check("actual-core-loaded-from-requested-package", Path.GetFullPath(assembly.Location) == Path.Combine(core, "UnifierTSL.dll"),
+    var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(coreAssembly);
+    Check("actual-core-loaded-from-requested-package", Path.GetFullPath(assembly.Location) == coreAssembly,
         new { assembly.Location, bytes = new FileInfo(assembly.Location).Length, sha256 = Sha(assembly.Location) });
     var type = assembly.GetType("UnifierTSL.Module.ModuleAssemblyLoader", throwOnError: true)!;
     object loader = Activator.CreateInstance(type, plugins)!;

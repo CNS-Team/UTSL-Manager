@@ -11,7 +11,7 @@ public sealed partial class SharedRuntime {
             key = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)).ToUpperInvariant();
             held ??= new(StringComparer.OrdinalIgnoreCase);
             if (held.TryGetValue(key, out var existing)) { held[key] = (existing.Stream, existing.Depth + 1); return; }
-            string directory = Workspace.Under(root, "Data/Library");
+            string directory = Workspace.Under(root, "Library");
             Directory.CreateDirectory(directory);
             string path = Workspace.Under(directory, "plugin-library.lock");
             var deadline = System.Diagnostics.Stopwatch.StartNew();
@@ -27,11 +27,11 @@ public sealed partial class SharedRuntime {
             else { held.Remove(key); lease.Stream.Dispose(); }
         }
     }
-    IDisposable LockPluginLibrary() => new LibraryLease(workspace.Root);
-    string LibraryIndex => Safe(CreateDirectory(Safe(workspace.Data, "Library")), "plugin-library.json");
-    string LibraryPending => Safe(CreateDirectory(Safe(workspace.Data, "Library")), "plugin-library.pending.json");
-    string LibraryImportPending => Safe(CreateDirectory(Safe(workspace.Data, "Library")), "plugin-library.import.json");
-    string LibraryRejected => Safe(CreateDirectory(Safe(workspace.Data, "Library")), "plugin-library.rejected.json");
+    IDisposable LockPluginLibrary() => new LibraryLease(workspace.LibraryRoot);
+    string LibraryIndex => Safe(CreateDirectory(Safe(workspace.LibraryRoot, "Library")), "plugin-library.json");
+    string LibraryPending => Safe(CreateDirectory(Safe(workspace.LibraryRoot, "Library")), "plugin-library.pending.json");
+    string LibraryImportPending => Safe(CreateDirectory(Safe(workspace.LibraryRoot, "Library")), "plugin-library.import.json");
+    string LibraryRejected => Safe(CreateDirectory(Safe(workspace.LibraryRoot, "Library")), "plugin-library.rejected.json");
     string[] RejectedLibraryKeys() => File.Exists(LibraryRejected)
         ? Json.Decode<string[]>(File.ReadAllText(LibraryRejected)) : [];
     public bool ManagedLibraryEnabled => File.Exists(LibraryIndex) || File.Exists(LibraryPending);
@@ -97,7 +97,7 @@ public sealed partial class SharedRuntime {
                     throw new IOException("BLOCKED_LIBRARY_IMPORT_COMMIT_STARTED");
                 // Before Ready no current aliases were touched. Preserve the exact
                 // failed input plan for diagnosis and release only this uncommitted intent.
-                string rejected = Safe(CreateDirectory(Safe(workspace.Data, "Library/RejectedImports")),
+                string rejected = Safe(CreateDirectory(Safe(workspace.LibraryRoot, "Library/RejectedImports")),
                     "import-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + ".json");
                 Json.Save(LibraryRejected, RejectedLibraryKeys().Concat(plan.Promote.Select(PluginKey)).Distinct().ToArray());
                 File.Move(LibraryImportPending, rejected, false);

@@ -5,18 +5,32 @@ namespace Pigeon.Manager;
 public sealed class Workspace {
     readonly object auditGate = new();
     public string Root { get; }
-    public string Servers => Path.Combine(Root, "Server");
+    public bool Compact { get; }
+    public string Dependencies => Compact ? Path.Combine(Root, "依赖") : Root;
+    public string Settings => Compact ? Path.Combine(Root, "服务器配置") : Root;
+    public string Sandboxes => Compact ? Path.Combine(Root, "启动沙箱") : Path.Combine(Root, "Core", "Runtime");
+    public string Servers => Path.Combine(Settings, "Server");
     public string Worlds => Path.Combine(Servers, "World");
     public bool SharedWorlds => File.Exists(Path.Combine(Data, "shared-worlds.json"));
-    public string RuntimeRoot(ServerProfile profile) => Under(Path.Combine(Root, "Core", "Runtime"), profile.Folder);
-    public string Library => Path.Combine(Root, "Plugins");
-    public string Data => Path.Combine(Root, "Data");
-    public string Backups => Path.Combine(Root, "Backups");
+    public string RuntimeRoot(ServerProfile profile) => Under(Sandboxes, profile.Folder);
+    public string Library => Path.Combine(Dependencies, "Plugins");
+    internal string LibraryRoot => Compact ? Dependencies : Data;
+    public string Data => Path.Combine(Settings, "Data");
+    public static string DataDirectory(string root) => Directory.Exists(Path.Combine(root, "依赖"))
+        ? Path.Combine(root, "服务器配置", "Data") : Path.Combine(root, "Data");
+    public string Backups => Path.Combine(Settings, "Backups");
     public string Maps => Worlds;
-    public string App => Path.Combine(Root, "App");
+    public string App => Path.Combine(Dependencies, "App");
     public string Pipe => "PigeonUTSL_" + Hashes.RootId(Root);
     public Workspace(string root) {
         Root = Path.GetFullPath(root);
+        Compact = Directory.Exists(Path.Combine(Root, "依赖"));
+        if (Compact && (Directory.Exists(Path.Combine(Root, "Server")) || File.Exists(Path.Combine(Root, "Data", "servers.json"))))
+            throw new IOException("检测到两套服务器配置，请先完成目录迁移。");
+        if (Compact) {
+            EnsureNoLinks(Sandboxes);
+            Directory.CreateDirectory(Sandboxes);
+        }
         foreach (var path in new[] { Root, Servers, Library, Data, Backups, Maps }) {
             EnsureNoLinks(path); Directory.CreateDirectory(path);
         }

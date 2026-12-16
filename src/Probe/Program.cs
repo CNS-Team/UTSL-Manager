@@ -60,8 +60,8 @@ try { if (!Console.IsOutputRedirected) { columns = Console.WindowWidth; rows = C
 Console.WriteLine($"\u001b[36mCONPTY_READY PID={Environment.ProcessId} SIZE={columns}x{rows} 中文控制台\u001b[0m");
 string? line;
 while ((line = Console.ReadLine()) != null) {
-    if (line.Trim() == "/off") {
-        Record(new { action = "off", pid = Environment.ProcessId });
+    if (line.Trim() is "/off" or "/off-nosave") {
+        Record(new { action = line.Trim()[1..], pid = Environment.ProcessId });
         if (File.Exists("probe-off-delay-ms.txt")) await Task.Delay(int.Parse(File.ReadAllText("probe-off-delay-ms.txt")), quit.Token);
         if (File.Exists("probe-off-hang.txt")) { Console.WriteLine("OFF_HANG"); await Task.Delay(Timeout.Infinite, quit.Token); }
         if (File.Exists("probe-off-residual.txt")) { Console.WriteLine("OFF_RESIDUAL"); continue; }

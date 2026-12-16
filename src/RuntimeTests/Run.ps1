@@ -24,6 +24,8 @@ trap {
 }
 $build=Join-Path $run 'build'
 $nuget=Join-Path $run 'NuGet.Offline.Config'
+$runtimeCoreDirectory=$ActualCore
+if(Test-Path -LiteralPath (Join-Path $ActualCore 'lib/UnifierTSL.dll')){$runtimeCoreDirectory=Join-Path $ActualCore 'lib'}
 [IO.File]::WriteAllText($nuget,'<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear/></packageSources></configuration>')
 $projects=@(
     'src/RuntimeTests/Fixture/RuntimeFixture.csproj',
@@ -48,7 +50,7 @@ $sourcesBefore | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $
 foreach($project in $projects) {
     $path=Join-Path $repo $project
     $name=[IO.Path]::GetFileNameWithoutExtension($path)
-    $extra=@("-p:RuntimeCoreDirectory=$ActualCore",'-p:RestorePackagesWithLockFile=true',('-p:NuGetLockFilePath='+$build+'/locks/$(MSBuildProjectName).packages.lock.json'))
+    $extra=@("-p:RuntimeCoreDirectory=$runtimeCoreDirectory",'-p:RestorePackagesWithLockFile=true',('-p:NuGetLockFilePath='+$build+'/locks/$(MSBuildProjectName).packages.lock.json'))
     $stage="restore $name"
     & dotnet restore $path --artifacts-path $build --configfile $nuget @extra --nologo 2>&1 | Tee-Object -FilePath (Join-Path $run ($name+'-restore.log'))
     if($LASTEXITCODE -ne 0){throw "$name offline restore failed; evidence: $run"}
@@ -69,13 +71,16 @@ $v2=Built 'RuntimePluginV2' 'RuntimeFixture.Plugin.dll'
 $moduleTester=Built 'RuntimeModuleTests' 'Manager.RuntimeModuleTests.exe'
 $coreModule=Built 'ModuleCore' 'RuntimeFixture.CoreModule.dll'
 $childModule=Built 'ModuleChild' 'RuntimeFixture.ChildModule.dll'
+$actualCoreDll=Join-Path $ActualCore 'lib/UnifierTSL.dll'
+if(!(Test-Path -LiteralPath $actualCoreDll)){$actualCoreDll=Join-Path $ActualCore 'UnifierTSL.dll'}
+if(!(Test-Path -LiteralPath $actualCoreDll)){throw "Actual core DLL not found under $ActualCore"}
 $stage='bind release binaries'
 $managerCore=Built 'Core' 'Pigeon.UTSLManager.Core.dll'
 $hostCore=Built 'Host' 'Pigeon.UTSLManager.Core.dll'
 $runnerCore=Built 'RuntimeTests' 'Pigeon.UTSLManager.Core.dll'
 $coreHash=(Get-FileHash -LiteralPath $managerCore -Algorithm SHA256).Hash
 if((Get-FileHash -LiteralPath $hostCore -Algorithm SHA256).Hash -ne $coreHash -or (Get-FileHash -LiteralPath $runnerCore -Algorithm SHA256).Hash -ne $coreHash){throw 'Host/runner/Core Release DLL hashes differ'}
-@($runner,$hostExe,(Built 'Host' 'Pigeon.UTSLManager.Host.dll'),$managerCore,$hostCore,$runnerCore,$moduleTester,$coreModule,$childModule,(Built 'ModuleSupport' 'RuntimeFixture.ModuleSupport.dll'),(Join-Path $ActualCore 'UnifierTSL.dll')) |
+@($runner,$hostExe,(Built 'Host' 'Pigeon.UTSLManager.Host.dll'),$managerCore,$hostCore,$runnerCore,$moduleTester,$coreModule,$childModule,(Built 'ModuleSupport' 'RuntimeFixture.ModuleSupport.dll'),$actualCoreDll) |
     ForEach-Object { [ordered]@{path=$_;bytes=(Get-Item -LiteralPath $_).Length;sha256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash} } |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $run 'binary-binding.json') -Encoding utf8
 $sourcesBuilt=SourceSnapshot

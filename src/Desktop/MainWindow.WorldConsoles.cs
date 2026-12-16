@@ -24,7 +24,7 @@ public sealed partial class MainWindow {
     ConsoleCollector? consoleCollector;
     ConsoleCollector.Selection? consoleSelection;
     ConsoleCollector.Batch? appliedBatch;
-    readonly Avalonia.Threading.DispatcherTimer consolePaint = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    readonly Avalonia.Threading.DispatcherTimer consolePaint = new() { Interval = TimeSpan.FromMilliseconds(200) };
     void StartConsoleCollector() {
         consoleCollector = new(client);
         consolePaint.Tick += (_, _) => _ = RefreshWorldConsoles(); consolePaint.Start();

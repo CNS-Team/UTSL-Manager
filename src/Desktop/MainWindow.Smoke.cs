@@ -60,6 +60,12 @@ public sealed partial class MainWindow {
         async Task SnapWindow(Window window,string name){await Task.Delay(300);double scale=window.RenderScaling;using var bitmap=new RenderTargetBitmap(new PixelSize((int)(window.Bounds.Width*scale),(int)(window.Bounds.Height*scale)),new Vector(96*scale,96*scale));bitmap.Render(window);bitmap.Save(Path.Combine(output,name+".png"),PngBitmapEncoderOptions.Default);}
         string? fixture=null;int fi=Array.IndexOf(Program.Args,"--probe-package");if(fi>=0&&Program.Args.Length>fi+1)fixture=Program.Args[fi+1];
         bool canFixture=states.Length==0&&fixture!=null&&File.Exists(Path.Combine(workspace.Root,".manager-ui-fixture"))&&File.Exists(Path.Combine(fixture,"Manager.ConsoleProbe.dll"))&&AssemblyName.GetAssemblyName(Path.Combine(fixture,"Manager.ConsoleProbe.dll")).Name=="Manager.ConsoleProbe";
+        string? fixtureImport=null;
+        if(canFixture){
+            fixtureImport=Path.Combine(Path.GetTempPath(),"pigeon-manager-import-fixture-"+Guid.NewGuid().ToString("N"));
+            foreach(string directory in Directory.EnumerateDirectories(fixture!,"*",SearchOption.AllDirectories))Directory.CreateDirectory(Path.Combine(fixtureImport,Path.GetRelativePath(fixture!,directory)));
+            foreach(string file in Directory.EnumerateFiles(fixture!,"*",SearchOption.AllDirectories)){string destination=Path.Combine(fixtureImport,Path.GetRelativePath(fixture!,file));Directory.CreateDirectory(Path.GetDirectoryName(destination)!);File.Copy(file,destination);}
+        }
         var fixtureIds=new HashSet<string>();
         bool fixtureStopped=false;
         Window? StopAllDialog()=>(Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.FirstOrDefault(window=>window.Owner==this && window.Title=="全部保存并停止");
@@ -97,9 +103,11 @@ public sealed partial class MainWindow {
             CheckToolbar("normal-empty");
             if(canFixture){
                 for(int i=1;i<=2;i++){
-                    var imported=await client.Send(new("import",Value:fixture),60_000);Check("fixture-package-import-"+i,imported.Ok);await RefreshState();
-                    if(!imported.Ok || !await WaitUntil(()=>states.Length==i))throw new IOException("fixture 导入未出现在服务器列表");
-                    var p=states.Last().Profile;fixtureIds.Add(p.Id);
+                    var previousIds=states.Select(state=>state.Profile.Id).ToHashSet(StringComparer.Ordinal);
+                    var imported=await client.Send(new("import",Value:fixtureImport),60_000);Check("fixture-package-import-"+i,imported.Ok);
+                    if(!imported.Ok)throw new IOException("fixture 导入请求失败: "+imported.Message);
+                    if(!await WaitUntil(()=>states.Any(state=>!previousIds.Contains(state.Profile.Id))))throw new IOException("fixture 导入未出现在服务器列表; count="+states.Length+" ids="+string.Join(',',states.Select(state=>state.Profile.Id)));
+                    var p=states.First(state=>!previousIds.Contains(state.Profile.Id)).Profile;fixtureIds.Add(p.Id);
                     string dir = workspace.ServerDirectory(p); Directory.CreateDirectory(Path.Combine(dir,"config","TShockAPI"));
                     var socket = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);socket.Start();int port=((System.Net.IPEndPoint)socket.LocalEndpoint).Port;socket.Stop();
                     File.WriteAllText(Path.Combine(dir,"config","config.json"),"{\"launcher\":{\"autoStartServers\":[{\"name\":\"fixture·西\"},{\"name\":\"fixture\"},{\"name\":\"fixture·东\"}]}}");
@@ -208,6 +216,7 @@ public sealed partial class MainWindow {
                     Check("fixture-host-shutdown-without-live-servers",(await client.Send(new("shutdown-host"))).Ok);
                 } catch(Exception e) { checks.Add(new{name="fixture-cleanup",pass=false,error=e.Message});failed++; }
             }
+            if(fixtureImport!=null&&Directory.Exists(fixtureImport))Directory.Delete(fixtureImport,true);
             Json.Save(Path.Combine(output,"result.json"),new{passed,failed,checks,layouts,fixtureEnabled=canFixture,scope="actual native GUI geometry + confirmed stop-all + real ConPTY fixtures + embedded upstream map view; not live production/game",productionTouched=false});
             if(Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)d.Shutdown(failed==0?0:1);
         }

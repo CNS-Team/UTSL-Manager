@@ -11,6 +11,10 @@ if (args.Length < 2) {
 }
 try {
     var workspace = new Workspace(args[0]);
+    if (args[1] == "compact-copy" && args.Length is 3 or 4) {
+        CompactMigration.CopyStopped(workspace, args[2], args.Length == 4 ? args[3] : null);
+        return 0;
+    }
     var runtime = new SharedRuntime(workspace);
     var engines = new EngineLibrary(workspace);
     // Display-label recovery changes no process, runtime selection, launch option,

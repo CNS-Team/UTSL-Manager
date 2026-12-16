@@ -23,7 +23,7 @@ public sealed partial class SharedRuntime {
         AssertSandboxStopped(profile, source);
         if (profile.Folder.Equals(".manager-slots", StringComparison.OrdinalIgnoreCase)) throw new IOException("BLOCKED_SANDBOX_RESERVED_FOLDER");
         string current = workspace.RuntimeRoot(profile);
-        string slots = Safe(workspace.Root, "Core/Runtime/.manager-slots/" + profile.Id);
+        string slots = Safe(workspace.Sandboxes, ".manager-slots/" + profile.Id);
         string previous = Safe(slots, "previous");
         string index = Safe(workspace.Data, "runtime-slots/" + profile.Id + ".json");
         if (File.Exists(index) || Directory.Exists(slots) || File.Exists(slots)) throw new IOException("BLOCKED_LEGACY_MIGRATION_SLOTS_OCCUPIED");
@@ -43,13 +43,13 @@ public sealed partial class SharedRuntime {
             var owner = new SandboxOwner(1, workspace.Root, profile.Id, profile.Folder, source, manifest.GenerationId, manifestSha, policySha);
             // Byte identity, complete inventory and exact persistent link targets first.
             using (InspectSandbox(profile, source, path, owner, legacy: true)) { }
-            if (!SamePath(manifest.EngineDirectory, source) && !InsidePath(manifest.EngineDirectory, Path.Combine(workspace.Root, "Core/Engines"))
-                && !InsidePath(manifest.EngineDirectory, Path.Combine(workspace.Root, "Core/.store")))
+            if (!SamePath(manifest.EngineDirectory, source) && !InsidePath(manifest.EngineDirectory, Path.Combine(workspace.Dependencies, "Core/Engines"))
+                && !InsidePath(manifest.EngineDirectory, Path.Combine(workspace.Dependencies, "Core/.store")))
                 throw new IOException("BLOCKED_LEGACY_MIGRATION_ENGINE_OWNER");
             foreach (var file in manifest.Files) {
                 bool plugin = file.Path.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase);
                 if (!(plugin ? InsidePath(file.Source, source) || InsidePath(file.Source, workspace.Library)
-                    || InsidePath(file.Source, Path.Combine(workspace.Data, "Library"))
+                    || InsidePath(file.Source, Path.Combine(workspace.LibraryRoot, "Library"))
                     : IsRuntimeCodePath(file.Path) && SamePath(file.Source, Safe(manifest.EngineDirectory, file.Path))))
                     throw new IOException("BLOCKED_LEGACY_MIGRATION_FILE_OWNER");
             }
