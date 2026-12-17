@@ -47,6 +47,36 @@ sealed class LocalHost : IAsyncDisposable {
 
 static class HostScenarios {
     public static async Task Run(Evidence e, string output, string host, string package, string v1, string v2) {
+        await e.Scenario("host/grouped-three-servers", async () => {
+            string root = Path.Combine(output, "grouped-three");
+            Json.Save(Path.Combine(root, "依赖", "layout-v3.json"), new { schema = 3 });
+            var f = new ServerFixture(root, package, 3);
+            var shared = f.Import(v1);
+            for (int i = 0; i < 3; i++) f.Select(i, shared);
+            await using var running = new LocalHost(f.Workspace, host, f.Events);
+            await running.Ready();
+            var client = running.Client;
+            e.Require("grouped/start-all", (await client.Send(new("start-all"))).Ok);
+            var before = (await Helpers.QueueIdle(client, 50000)).Servers!;
+            e.Require("grouped/three-running", before.Length == 3 && before.All(s => s.State == "RUNNING" &&
+                s.Identity?.IsCurrent() == true && Helpers.SamePath(s.Identity.Executable,
+                    Path.Combine(f.Workspace.RuntimeRoot(s.Profile), "运行环境", s.Profile.Executable))), before);
+            foreach (var p in f.Profiles) {
+                var original = before.Single(s => s.Profile.Id == p.Id);
+                var siblings = before.Where(s => s.Profile.Id != p.Id).ToArray();
+                var stop = await client.Send(new("stop", p.Id), 35000);
+                e.Require("grouped/stop-only-" + p.Id, stop.Ok && !original.Identity!.IsCurrent()
+                    && siblings.All(s => s.Identity!.IsCurrent()), stop);
+                e.Require("grouped/start-one-" + p.Id, (await client.Send(new("start", p.Id))).Ok);
+                before = (await Helpers.QueueIdle(client)).Servers!;
+                e.Require("grouped/same-siblings-" + p.Id, before.All(s => s.State == "RUNNING" && s.Identity!.IsCurrent())
+                    && siblings.All(old => old.Identity == before.Single(s => s.Profile.Id == old.Profile.Id).Identity), before);
+            }
+            e.Require("grouped/stop-all", (await client.Send(new("stop-all"))).Ok);
+            var stopped = await Helpers.QueueIdle(client, 60000);
+            e.Require("grouped/three-stopped", stopped.Servers!.All(s => s.State == "STOPPED" && s.Identity == null)
+                && before.All(s => !s.Identity!.IsCurrent()), stopped);
+        });
         await e.Scenario("host/two-servers", async () => {
             var f = new ServerFixture(Path.Combine(output, "host-two-servers"), package);
             Directory.CreateDirectory(Path.Combine(f.Source(0), "plugins"));

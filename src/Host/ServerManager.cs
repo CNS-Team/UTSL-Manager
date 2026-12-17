@@ -115,6 +115,8 @@ sealed partial class ServerManager(Workspace workspace) {
         // Native full-path detection survives a missing marker or selection change.
         // Detection only denies duplicates; it never confers process ownership.
         if (string.Equals(Path.GetFullPath(Path.Combine(readable, profile.Executable)), executable, StringComparison.OrdinalIgnoreCase)) return true;
+        if (workspace.Simple && string.Equals(Path.Combine(readable, Workspace.RuntimeFolder, profile.Executable),
+            executable, StringComparison.OrdinalIgnoreCase)) return true;
         string slots = Path.Combine(workspace.Sandboxes, ".manager-slots", profile.Id);
         if (new[] { "previous", "pending" }.Any(slot => string.Equals(
             Path.GetFullPath(Path.Combine(slots, slot, profile.Executable)), executable, StringComparison.OrdinalIgnoreCase))) return true;

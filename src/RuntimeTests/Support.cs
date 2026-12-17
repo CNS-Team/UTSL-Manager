@@ -46,8 +46,8 @@ sealed class ServerFixture {
         Events = Path.Combine(root, "fixture-events.jsonl");
         Runtime = new(Workspace);
         Profiles = Enumerable.Range(0, count).Select(index => {
-            string folder = index + ".Fixture-" + (index == 0 ? "A" : "B");
-            string server = index == 0 ? "A" : "B";
+            string server = ((char)('A' + index)).ToString();
+            string folder = index + ".Fixture-" + server;
             string target = Path.Combine(Workspace.Servers, folder);
             Directory.CreateDirectory(target);
             foreach (string file in Directory.GetFiles(fixturePackage))

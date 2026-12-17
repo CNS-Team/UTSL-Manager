@@ -47,7 +47,24 @@ New-Item -ItemType Directory -Path $destination|Out-Null
 foreach($folder in @('依赖/Core/Engines','Plugins','服务器配置/地图','备份','依赖/ManagerData','依赖/Sandboxes')){New-Item -ItemType Directory -Path (Join-Path $destination $folder) -Force|Out-Null}
 [IO.File]::WriteAllText((Join-Path $destination '依赖/layout-v3.json'),'{"schema":3}')
 foreach($folder in @('manager','host','mapstudio/app','mapstudio/worker','mapstudio/engine','mapstudio/lib/TEdit','licenses')){New-Item -ItemType Directory -Path (Join-Path $app $folder) -Force|Out-Null}
-foreach($pair in @(@('out/manager','manager'),@('out/host','host'),@('out/map-app','mapstudio/app'),@('out/map-worker','mapstudio/worker'))){Get-ChildItem -LiteralPath (Join-Path $root $pair[0])|Copy-Item -Destination (Join-Path $app $pair[1]) -Recurse}
+# Copy only Windows x64 assets. Keep RID-neutral "win" managed libraries used by the map worker.
+foreach ($pair in @(@('out/manager','manager'),@('out/host','host'),@('out/map-app','mapstudio/app'),@('out/map-worker','mapstudio/worker'))) {
+    $source = Join-Path $root $pair[0]
+    $target = Join-Path $app $pair[1]
+    foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
+        $relative = [IO.Path]::GetRelativePath($source, $file.FullName).Replace('\','/')
+        if ($relative -match '^runtimes/([^/]+)/' -and $Matches[1] -notin 'win','win-x64') { continue }
+        if ($relative -match '^runtimes/[^/]+/native/.*\.pdb$') { continue }
+        $outputFile = Join-Path $target $relative
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outputFile)) | Out-Null
+        Copy-Item -LiteralPath $file.FullName -Destination $outputFile
+    }
+}
+foreach ($name in 'av_libglesv2.dll','libHarfBuzzSharp.dll','libSkiaSharp.dll') {
+    if (!(Test-Path -LiteralPath (Join-Path $app "manager/runtimes/win-x64/native/$name") -PathType Leaf)) {
+        throw "Missing required Windows x64 graphics dependency: $name"
+    }
+}
 foreach($file in @($lock.engine)+@($lock.tedit)){$source=Join-Path $map $file.path;$target=Join-Path $app ('mapstudio/'+$file.path);Copy-Item -LiteralPath $source -Destination $target;if((Get-FileHash -LiteralPath $target).Hash -ne $file.sha256){throw 'Packaged dependency hash mismatch'}}
 Copy-Item -LiteralPath (Join-Path $map 'LICENSE') -Destination (Join-Path $app 'licenses/MapStudio-GPL-3.0.txt')
 Copy-Item -LiteralPath (Join-Path $map 'THIRD-PARTY-NOTICES.md') -Destination (Join-Path $app 'licenses/MapStudio-THIRD-PARTY-NOTICES.md')
@@ -75,5 +92,5 @@ $forbidden = @(Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object {
 })
 if($forbidden.Count){throw ('Runtime package must contain product code only, no scripts/test tools: '+($forbidden.Name -join ', '))}
 $facts=@(Get-ChildItem -LiteralPath $app -Recurse -File|ForEach-Object{[ordered]@{path=[IO.Path]::GetRelativePath($destination,$_.FullName);bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}})+@([ordered]@{path=$launcherName;bytes=(Get-Item -LiteralPath $launcher).Length;sha256=(Get-FileHash -LiteralPath $launcher).Hash})
-[ordered]@{at=(Get-Date -Format o);version='0.3.2';source=(git -C $root rev-parse HEAD 2>$null);runtimeSources=$runtimeSources;mapSource=$mapCommit;mapEngine=$mapEngine;scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
+[ordered]@{at=(Get-Date -Format o);version='0.3.3';platform='win-x64';source=(git -C $root rev-parse HEAD 2>$null);runtimeSources=$runtimeSources;mapSource=$mapCommit;mapEngine=$mapEngine;scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
 Get-Item -LiteralPath $launcher|Select-Object FullName,Length

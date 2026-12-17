@@ -167,6 +167,46 @@ static class SandboxScenarios {
                 return Task.CompletedTask;
             });
         }
+        await e.Scenario("sandbox/grouped", () => {
+            string root = Path.Combine(output, "grouped-migration");
+            EmptyPackage(root);
+            var f = new ServerFixture(root, package);
+            var p = f.Profiles[0];
+            f.Select(0);
+            var launch = f.Prepare(0);
+            string home = f.Workspace.RuntimeRoot(p);
+            string data = Path.Combine(home, "服数据");
+            string current = Path.Combine(home, "运行环境");
+            bool Grouped() => Directory.GetFileSystemEntries(home).Length == 2 &&
+                Helpers.SamePath(new DirectoryInfo(data).LinkTarget!, f.Source(0)) &&
+                Generation(current) == launch.GenerationId;
+            e.Require("grouped/two-entries", Grouped() && Helpers.SamePath(current, launch.Directory));
+            // Reproduce a 0.3.2 flat sandbox without copying hardlinks or traversing junctions.
+            Directory.Delete(data, false);
+            string temporary = Path.Combine(root, "flat");
+            Directory.Move(current, temporary);
+            Directory.Delete(home, false);
+            Directory.Move(temporary, home);
+            string extra = Path.Combine(home, "unknown.txt");
+            File.WriteAllText(extra, "preserve");
+            e.Require("grouped/reject-dirty-flat", Helpers.Rejected(() => f.Prepare(0), out _) && File.ReadAllText(extra) == "preserve");
+            File.Delete(extra);
+            e.Require("grouped/migrate-reuse", f.Prepare(0).GenerationId == launch.GenerationId && Grouped());
+            File.WriteAllText(Path.Combine(data, "Data", "via-link.txt"), "sentinel");
+            e.Require("grouped/persistent-link", File.ReadAllText(Path.Combine(f.Source(0), "Data", "via-link.txt")) == "sentinel"
+                && !File.Exists(Path.Combine(f.Source(1), "Data", "via-link.txt")));
+            string previous = Path.Combine(f.Workspace.Sandboxes, ".manager-slots", p.Id, "previous");
+            File.AppendAllText(Path.Combine(f.Source(0), "FixtureServer.exe"), "change");
+            var next = f.Prepare(0);
+            e.Require("grouped/rotate-binary-only", next.GenerationId != launch.GenerationId &&
+                Generation(previous) == launch.GenerationId && !Directory.Exists(Path.Combine(previous, "服数据")) &&
+                File.ReadAllText(Path.Combine(data, "Data", "via-link.txt")) == "sentinel");
+            Directory.Delete(data, false);
+            Directory.CreateDirectory(data);
+            e.Require("grouped/reject-detached-data", Helpers.Rejected(() => f.Prepare(0), out _) &&
+                Generation(current) == next.GenerationId && Generation(previous) == launch.GenerationId);
+            return Task.CompletedTask;
+        });
         await e.Scenario("sandbox/reuse", () => {
             string root = Path.Combine(output, "reuse-diagnostic");
             EmptyPackage(root);

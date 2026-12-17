@@ -14,6 +14,8 @@ public sealed class Workspace {
     public string Servers => Simple ? Settings : Path.Combine(Settings, "Server");
     public string Worlds => Path.Combine(Servers, Simple ? "地图" : "World");
     public bool SharedWorlds => File.Exists(Path.Combine(Data, "shared-worlds.json"));
+    public const string RuntimeFolder = "运行环境";
+    public const string DataFolder = "服数据";
     public string RuntimeRoot(ServerProfile profile) => Under(Sandboxes, profile.Folder);
     public string Library => Path.Combine(Root, "Plugins");
     internal string LibraryRoot => Compact ? Dependencies : Data;

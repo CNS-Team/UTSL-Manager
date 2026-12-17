@@ -20,6 +20,16 @@ $manifestPath = Join-Path $package '依赖/App/package-manifest.json'
 $manifestHash = (Get-FileHash -LiteralPath $manifestPath).Hash
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 if (!$manifest.files -or $manifest.files.Count -eq 0) { throw 'Package manifest is empty.' }
+if ($manifest.platform -ne 'win-x64') { throw 'Expected Windows x64 package.' }
+$runtimeFiles = @(Get-ChildItem -LiteralPath (Join-Path $package '依赖/App') -Recurse -File |
+    ForEach-Object { [IO.Path]::GetRelativePath($package,$_.FullName).Replace('\','/') } |
+    Where-Object { $_ -match '/runtimes/' })
+if ($runtimeFiles -match '/runtimes/(?!(win|win-x64)/)' -or $runtimeFiles -match '/native/.*\.pdb$') {
+    throw 'Unexpected runtime architecture or native debug symbols in package.'
+}
+foreach ($dll in 'av_libglesv2.dll','libHarfBuzzSharp.dll','libSkiaSharp.dll') {
+    if ("依赖/App/manager/runtimes/win-x64/native/$dll" -notin $runtimeFiles) { throw "Missing Windows x64 DLL: $dll" }
+}
 foreach ($file in $manifest.files) {
     $path = Join-Path $package $file.path
     if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -ne $file.bytes -or (Get-FileHash -LiteralPath $path).Hash -ne $file.sha256) {

@@ -1,7 +1,7 @@
 # UTSL-Manager
 
 <p align="center">
-  <strong>Windows 平台 UTSL 多服务器管理器 · 内置三世界地图工坊</strong>
+  <strong>Windows x64 平台 UTSL 多服务器管理器 · 内置三世界地图工坊</strong>
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.2-7957D5" alt="Version 0.3.2">
+  <img src="https://img.shields.io/badge/version-0.3.3-7957D5" alt="Version 0.3.3">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/UI-Avalonia%2012.1-8A2BE2" alt="Avalonia 12.1">
@@ -118,7 +118,11 @@ UTSL-Manager/
 ├─ 备份/                    配置和数据备份
 └─ 依赖/                    程序、引擎、运行时和管理器数据
    ├─ ManagerData/          名册、版本清单、诊断及按服持久目录
-   ├─ Sandboxes/            当前版和上一版，由管理器校验
+   ├─ Sandboxes/
+   │  ├─ <服务器目录名>/
+   │  │  ├─ 运行环境/       当前代程序、依赖、插件及兼容路径
+   │  │  └─ 服数据/         指向该服持久目录的联接
+   │  └─ .manager-slots/    按服务器 ID 保管上一版及事务
    └─ Runtime/              .NET 运行时
 ```
 
@@ -127,6 +131,14 @@ UTSL-Manager/
 新包通过 `依赖/layout-v3.json` 识别。旧版继续使用原路径。升级前备份并关闭自启动，停服后退出界面和后台。用新版 Manager.RuntimeTools 对原目录执行 `simple-copy <新包目录>`。保留原安装作为回滚副本，新包就位后对最终路径执行 `simple-prepare`。先检查两服地图和各服插件，再启动。请勿复制旧沙箱、旧索引或手动覆盖插件库。
 
 `UTSL-Manager.exe` 负责界面，`UTSL-Manager.Host.exe` 负责后台管理，每服 `UnifierTSL.exe` 负责实际游戏。三个世界属于同一 UTSL 进程；沙箱是运行目录隔离，不是针对恶意插件的权限隔离。
+
+### 0.3.3 沙箱与发布包
+
+新版目录（layout-v3）下，命名沙箱仅在该服停稳后整理。已有的扁平沙箱在下一次准备时核验归属、当前代和上一代，整体迁入“运行环境”。启停识别同时覆盖新旧路径。程序换版只轮换运行环境。旧版 run-* 保留原迁移流程。
+
+“服数据”直接连到本服持久目录，删除其中的文件会影响原件。启用共享地图后，统一在“服务器配置/地图”管理世界。“运行环境”中的 world、Worlds、lib/Saves/Worlds 供兼容使用，均指向同一位置。不要递归复制或清理这些联接。发现未知文件、指向错误或残留 grouping 事务时停止整理，保留现场。
+
+发布包仅支持 Windows x64。复制运行时资源时保留 win、win-x64，跳过原生调试符号。地图工坊仍用官方 OTAPI。应用依赖和游戏沙箱依赖分开管理。升级前停服并退出管理器，备份原程序、世界、持久目录和运行索引。请使用新版完整应用目录，覆盖复制会留下旧平台文件。回退到扁平版之前先恢复配套沙箱和索引。
 
 ## 本地构建
 

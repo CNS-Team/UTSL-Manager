@@ -28,10 +28,11 @@ public sealed partial class SharedRuntime {
     void AssertNoSandboxTransaction(ServerProfile profile) {
         string slots = SandboxSlotRoot(profile);
         static bool Occupied(string path) => File.Exists(path) || Directory.Exists(path);
-        if (Occupied(Safe(slots, "publish-intent.json")) || Occupied(Safe(slots, "legacy-migration.pending.json"))
+        if (Occupied(Safe(slots, "grouping")) || Occupied(Safe(slots, "publish-intent.json")) || Occupied(Safe(slots, "legacy-migration.pending.json"))
             || Occupied(Safe(slots, "retiring")))
             throw new IOException("BLOCKED_SANDBOX_TRANSACTION_PRESERVED: " + slots);
-        if (!NamedSandboxesEnabled(profile) && File.Exists(Safe(workspace.RuntimeRoot(profile), SandboxOwnerFile)))
+        if (!NamedSandboxesEnabled(profile) && (File.Exists(Safe(workspace.RuntimeRoot(profile), SandboxOwnerFile))
+            || (workspace.Simple && Directory.Exists(Safe(workspace.RuntimeRoot(profile), Workspace.RuntimeFolder)))))
             throw new IOException("BLOCKED_SANDBOX_INDEX_MISSING");
     }
     public void EnableNamedSandboxes(ServerProfile profile) {
@@ -99,6 +100,61 @@ public sealed partial class SharedRuntime {
             catch (System.ComponentModel.Win32Exception e) { throw new IOException("BLOCKED_SANDBOX_PROCESS_UNREADABLE", e); }
         }
     }
+    static string ReadJunction(string path) {
+        byte[] reparse = new byte[16384];
+        using var handle = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+        if (handle.IsInvalid || !DeviceIoControl(handle, 0x000900A8, [], 0, reparse, reparse.Length, out int bytes, IntPtr.Zero)
+            || bytes < 8 || BitConverter.ToUInt32(reparse) != 0xA0000003u)
+            throw new IOException("BLOCKED_SANDBOX_REPARSE_TAG");
+        return new DirectoryInfo(path).LinkTarget ?? throw new IOException("BLOCKED_SANDBOX_LINK_TARGET");
+    }
+
+    // Only the executable subtree rotates. The data junction stays outside every
+    // generation, and must never be traversed by cleanup or move with Previous.
+    string GroupRuntime(ServerProfile profile, string source, string home, string slots, SandboxIndex state) {
+        if (!workspace.Simple) return home;
+        if (InsidePath(source, workspace.Sandboxes) || InsidePath(home, source) || SamePath(home, source))
+            throw new IOException("BLOCKED_SANDBOX_DATA_OVERLAP");
+        string current = Safe(home, Workspace.RuntimeFolder);
+        string data = Path.Combine(home, Workspace.DataFolder);
+        if (Directory.Exists(home) && !File.Exists(Safe(home, SandboxOwnerFile))) {
+            var entries = Directory.GetFileSystemEntries(home);
+            if (entries.Any(p => !SamePath(p, data) && !SamePath(p, current)) ||
+                !entries.Any(p => SamePath(p, data)) || !SamePath(ReadJunction(data), source))
+                throw new IOException("BLOCKED_SANDBOX_GROUP_LAYOUT");
+            return current;
+        }
+
+        // Validate both generations before relocating a stopped, flat v3 sandbox.
+        // A partial grouping is preserved and blocks any subsequent preparation.
+        CheckSandboxSlot(profile, source, home, state.Current);
+        AssertSandboxStopped(profile, source);
+        CreateDirectory(slots);
+        string staging = Safe(slots, "grouping");
+        if (!CreateExclusiveDirectory(staging, IntPtr.Zero))
+            throw new IOException("BLOCKED_SANDBOX_GROUP_PENDING");
+        string stagedData = Path.Combine(staging, Workspace.DataFolder);
+        string stagedRuntime = Safe(staging, Workspace.RuntimeFolder);
+        bool moved = false;
+        try {
+            CreateJunction(stagedData, source);
+            if (state.Current != null) {
+                Directory.Move(home, stagedRuntime);
+                moved = true;
+            }
+            Directory.Move(staging, home);
+        } catch {
+            if (moved) Directory.Move(stagedRuntime, home);
+            // Never recurse through a data junction. Preserve an unexpected
+            // staging tree for inspection rather than adopting or clearing it.
+            if (Directory.Exists(stagedData) && SamePath(ReadJunction(stagedData), source))
+                Directory.Delete(stagedData, false);
+            Directory.Delete(staging, false);
+            throw;
+        }
+        return current;
+    }
+
     SandboxPaths CreateReadableRuntime(ServerProfile profile, string source, string generation) {
         ValidateLeaf(profile.Folder);
         if (profile.Folder.Equals(".manager-slots", StringComparison.OrdinalIgnoreCase))
@@ -115,8 +171,9 @@ public sealed partial class SharedRuntime {
                 throw new IOException("BLOCKED_SANDBOX_INDEX_OWNER");
         }
         if (Directory.Exists(pending) || File.Exists(pending)) throw new IOException("BLOCKED_SANDBOX_PENDING_PRESERVED: " + pending);
-        var manifest = CheckSandboxSlot(profile, source, current, state.Current);
         CheckSandboxSlot(profile, source, previous, state.Previous);
+        current = GroupRuntime(profile, source, current, slots, state);
+        var manifest = CheckSandboxSlot(profile, source, current, state.Current);
         var paths = new SandboxPaths(current, previous, pending, Safe(slots, "retiring"), index, state, workspace.Simple ? manifest : null);
         if (paths.ReuseCandidate is not null) return paths;
         StartPending(profile, source, generation, paths);
@@ -223,12 +280,7 @@ public sealed partial class SharedRuntime {
                     if ((attributes & FileAttributes.ReparsePoint) != 0) {
                         // Only manager-created mount-point junctions, never symlinks or unknown tags.
                         if (!isDirectory) throw new IOException("BLOCKED_SANDBOX_REPARSE_FILE");
-                        byte[] reparse = new byte[16384];
-                        using var handle = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
-                        if (handle.IsInvalid || !DeviceIoControl(handle, 0x000900A8, [], 0, reparse, reparse.Length, out int bytes, IntPtr.Zero)
-                            || bytes < 8 || BitConverter.ToUInt32(reparse) != 0xA0000003u)
-                            throw new IOException("BLOCKED_SANDBOX_REPARSE_TAG");
-                        links.Add(relative, new DirectoryInfo(path).LinkTarget ?? throw new IOException("BLOCKED_SANDBOX_LINK_TARGET"));
+                        links.Add(relative, ReadJunction(path));
                         snapshot.Links.Add(path);
                     } else if (isDirectory) {
                         physicalDirectories.Add(relative); Visit(path); snapshot.Directories.Add(path);
