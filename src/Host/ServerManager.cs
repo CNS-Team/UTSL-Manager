@@ -6,7 +6,7 @@ using System.IO.Pipes;
 using System.Text;
 namespace UTSLManager.Host;
 
-sealed class ServerManager(Workspace workspace) {
+sealed partial class ServerManager(Workspace workspace) {
     sealed class Session {
         public ConPty? Terminal;
         public readonly Queue<LogChunk> Chunks = new();
@@ -43,6 +43,28 @@ sealed class ServerManager(Workspace workspace) {
     Dictionary<string, ProcessIdentity> externalCache = new(StringComparer.OrdinalIgnoreCase);
     long externalCacheAt;
     string externalCacheProfiles = "";
+    async Task<Reply> Overview(ServerProfile profile, Session session) {
+        string root = workspace.ServerDirectory(profile);
+        int? port = null, total = null, running = null, online = null, plugins = null;
+        try {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Workspace.Under(root, "config/config.json")));
+            var settings = doc.RootElement.GetProperty("launcher");
+            port = settings.GetProperty("listenPort").GetInt32();
+            total = settings.GetProperty("autoStartServers").GetArrayLength();
+            var selection = new SharedRuntime(workspace).GetSelection(profile);
+            if (selection.Enabled) plugins = selection.Plugins.Length;
+            if (session.Terminal is { } terminal && terminal.Identity.IsCurrent()) {
+                bool Current() => ReferenceEquals(session.Terminal, terminal) && terminal.Identity.IsCurrent();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(1800));
+                using var probe = new WorldReadiness(root);
+                (running, online) = await probe.Overview(Current, timeout.Token);
+                if (!Current()) running = online = null;
+            }
+        } catch (Exception) {
+            // A failed status query must never be presented as zero players or leak a REST URL.
+        }
+        return new(true, Json.Encode(new { Online = online, Port = port, Running = running, Total = total, PluginCount = plugins }));
+    }
     public ServerState[] Snapshot() {
         var profiles = workspace.Load();
         // Owned terminals already have a complete process identity. Do not scan
@@ -208,6 +230,7 @@ sealed class ServerManager(Workspace workspace) {
         }
         var profile = workspace.Load().SingleOrDefault(p => p.Id == request.Id) ?? throw new IOException("服务器不存在");
         var session = sessions.GetOrAdd(profile.Id, _ => new());
+        if (request.Action == "overview") return await Overview(profile, session);
         if (request.Action == "runtime-selection") {
             lock (filesGate) return new(true, RuntimeSelection: new SharedRuntime(workspace).GetSelection(profile));
         }
@@ -237,17 +260,17 @@ sealed class ServerManager(Workspace workspace) {
                     if(session.Terminal is not {} resize || !resize.Identity.IsCurrent())return new(false,"没有所属控制台");
                     string[] dimensions=(request.Value??"").Split('x');if(dimensions.Length!=2 || !int.TryParse(dimensions[0],out int cols) || !int.TryParse(dimensions[1],out int rows) || cols<30 || cols>240 || rows<10 || rows>100)throw new IOException("终端尺寸无效");
                     resize.Resize(cols,rows);return new(true);
+                case "storage-list" or "storage-backup" or "storage-preview" or "storage-restore":
+                    RequireStopped(profile, session);
+                    lock (filesGate) return Maintenance(profile, request);
                 case "save-launcher":
                     RequireStopped(profile, session);
                     lock (filesGate) LauncherSettings.Save(workspace, profile, request);
                     return new(true, "已备份并保存。下次启动生效。", Servers: Snapshot());
                 case "save-config":
                     RequireStopped(profile,session);
-                    string content=request.Value??"";using(var document=System.Text.Json.JsonDocument.Parse(content)){if(document.RootElement.ValueKind!=System.Text.Json.JsonValueKind.Object)throw new IOException("配置必须为JSON对象");}
-                    string configPath=Workspace.Under(workspace.ServerDirectory(profile),"config/config.json");
-                    string configBackup=Workspace.Under(workspace.Backups,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-config-"+profile.Id[..6]);Directory.CreateDirectory(configBackup);
-                    if(File.Exists(configPath)){File.Copy(configPath,Path.Combine(configBackup,"config.json"),false);if(Hashes.FileSha(configPath)!=Hashes.FileSha(Path.Combine(configBackup,"config.json")))throw new IOException("配置备份校验失败");}
-                    string configTemp=configPath+".tmp-"+Guid.NewGuid().ToString("N");Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);File.WriteAllText(configTemp,content);File.Move(configTemp,configPath,true);workspace.Audit("native-config-saved-stopped-only",profile.Id,new{configPath,configBackup,sha256=Hashes.FileSha(configPath)});return new(true,"已备份并保存，尚未启动");
+                    lock (filesGate) LauncherSettings.Save(workspace, profile, request, native: true);
+                    return new(true, "已备份并保存，下次启动生效。", Servers: Snapshot());
                 case "send":
                     if (session.Terminal is not { } sender || !sender.Identity.IsCurrent()) return new(false, "没有可写入的所属控制台");
                     if (request.Identity != null && request.Identity != sender.Identity) return new(false, "控制台进程代际已变化");
@@ -259,7 +282,7 @@ sealed class ServerManager(Workspace workspace) {
                     var updated = request.Profile ?? throw new IOException("缺少设置");
                     if (updated.Id != profile.Id || updated.Folder != profile.Folder || updated.Executable != profile.Executable || updated.ExistingDirectory != profile.ExistingDirectory) throw new IOException("禁止变更目录或程序身份");
                     if (updated.Ports.Any(p => p < 1 || p > 65535) || updated.Arguments.Any(a => a.Contains('\0')) || updated.StartupTimeoutSeconds is < 1 or > 3600) throw new IOException("设置无效");
-                    lock (filesGate) { var profiles = workspace.Load(); profiles[profiles.FindIndex(p => p.Id == profile.Id)] = updated; workspace.Save(profiles); }
+                    lock (filesGate) LauncherSettings.SaveProfile(workspace, updated);
                     workspace.Audit("profile-update", profile.Id, updated); return new(true, "启动配置已保存；未改服务端原配置", Servers: Snapshot());
                 case "apply-plugins":
                     RequireStopped(profile, session); lock (filesGate) workspace.ApplyPlugins(profile, request.Files ?? []); return new(true, "已备份并同步到停止的服务端，尚未加载");

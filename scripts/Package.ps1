@@ -75,5 +75,5 @@ $forbidden = @(Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object {
 })
 if($forbidden.Count){throw ('Runtime package must contain product code only, no scripts/test tools: '+($forbidden.Name -join ', '))}
 $facts=@(Get-ChildItem -LiteralPath $app -Recurse -File|ForEach-Object{[ordered]@{path=[IO.Path]::GetRelativePath($destination,$_.FullName);bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}})+@([ordered]@{path=$launcherName;bytes=(Get-Item -LiteralPath $launcher).Length;sha256=(Get-FileHash -LiteralPath $launcher).Hash})
-[ordered]@{at=(Get-Date -Format o);version='0.3.0';source=(git -C $root rev-parse HEAD 2>$null);runtimeSources=$runtimeSources;mapSource=$mapCommit;mapEngine=$mapEngine;scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
+[ordered]@{at=(Get-Date -Format o);version='0.3.1';source=(git -C $root rev-parse HEAD 2>$null);runtimeSources=$runtimeSources;mapSource=$mapCommit;mapEngine=$mapEngine;scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
 Get-Item -LiteralPath $launcher|Select-Object FullName,Length

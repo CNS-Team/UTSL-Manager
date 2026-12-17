@@ -27,6 +27,7 @@ evidence.Write("inputs.json", new {
     providerSources = args.Skip(9).Select(Path.GetFullPath).ToArray()
 });
 if (scope is "all" or "host") evidence.Require("binding/Host-and-runner-use-identical-Core", Hashes.FileSha(hostCore) == Hashes.FileSha(typeof(Workspace).Assembly.Location));
+if (scope is "all" or "runtime") ManagedWorldScenarios.Run(evidence, output, package);
 if (scope is "all" or "runtime") await RuntimeScenarios.Run(evidence, output, package, v1, v2);
 if (scope is "all" or "runtime") await LayoutScenarios.Run(evidence, output, package, v1, v2);
 if (scope is "all" or "boundary") await BoundaryScenarios.Run(evidence, output, package, v1);

@@ -6,7 +6,7 @@ namespace UTSLManager.Host;
 // HTTP 200 alone also occurs for missing/stopped worlds. Check the API body and
 // every configured name, then query each world's status before releasing the queue.
 sealed class WorldReadiness : IDisposable {
-    readonly HttpClient http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    readonly HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
     readonly string[] names;
     readonly int port;
     readonly string token;
@@ -96,6 +96,25 @@ sealed class WorldReadiness : IDisposable {
             // Never persist URLs or exception messages containing the REST token.
             return (false, "等待本地 REST 与全部世界就绪");
         }
+    }
+    public async Task<(int Running, int? Online)> Overview(Func<bool> current, CancellationToken cancel) {
+        using var list = await Get("world/list", cancel, current);
+        if (!Success(list.RootElement)) throw new IOException("世界列表不可用");
+        var worlds = list.RootElement.GetProperty("worlds").EnumerateArray().ToArray();
+        int running = 0, online = 0;
+        foreach (string name in names) {
+            var matches = worlds.Where(w => w.GetProperty("name").GetString() == name).ToArray();
+            if (matches.Length != 1 || !matches[0].GetProperty("running").GetBoolean()
+                || matches[0].GetProperty("width").GetInt32() <= 0 || matches[0].GetProperty("height").GetInt32() <= 0) continue;
+            using var status = await Get("v2/server/status?server=" + Uri.EscapeDataString(name), cancel, current);
+            var value = status.RootElement;
+            if (!Success(value) || value.GetProperty("name").GetString() != name) continue;
+            int players = value.GetProperty("playercount").GetInt32();
+            if (players < 0) throw new IOException("在线人数无效");
+            online = checked(online + players);
+            running++;
+        }
+        return (running, running == names.Length && worlds.Length == names.Length ? online : null);
     }
     public void Dispose() => http.Dispose();
 }
