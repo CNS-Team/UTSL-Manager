@@ -4,7 +4,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>Pigeon.ConsoleDecision.Bench</AssemblyName>
+    <AssemblyName>UTSL-Manager.ConsoleDecision.Bench</AssemblyName>
     <TerminalSources Condition="'$(TerminalSources)' == ''">../Product</TerminalSources>
   </PropertyGroup>
   <ItemGroup>
@@ -12,7 +12,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2"/>
     <ProjectReference Include="../Terminal.VtNetCore/VtNetCore.csproj" Condition="'$(VtReference)' == ''"/>
     <Reference Include="VtNetCore" Condition="'$(VtReference)' != ''"><HintPath>$(VtReference)</HintPath></Reference>
-    <Reference Include="Pigeon.UTSLManager.Core"><HintPath>$(CoreReference)</HintPath></Reference>
+    <Reference Include="UTSL-Manager.Core"><HintPath>$(CoreReference)</HintPath></Reference>
     <Compile Include="$(TerminalSources)/TerminalView.cs" Link="Product/TerminalView.cs"/>
     <Compile Include="$(TerminalSources)/ConsoleCollector.cs" Link="Product/ConsoleCollector.cs"/>
   </ItemGroup>

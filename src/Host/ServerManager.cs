@@ -4,7 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.IO.Pipes;
 using System.Text;
-namespace Pigeon.Manager.Host;
+namespace UTSLManager.Host;
 
 sealed class ServerManager(Workspace workspace) {
     sealed class Session {

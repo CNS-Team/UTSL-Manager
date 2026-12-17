@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Avalonia.Threading;
 
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 
 public sealed partial class MainWindow {
     async Task PerformanceSmoke(Action<string, bool> check, string output, string id) {

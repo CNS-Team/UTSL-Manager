@@ -8,7 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using MapStudio;
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 public sealed partial class MainWindow {
     async Task Smoke(string output) {
         output=Path.GetFullPath(output);if(Directory.Exists(output))throw new IOException("不得覆盖UI证据");Directory.CreateDirectory(output);
@@ -62,7 +62,7 @@ public sealed partial class MainWindow {
         bool canFixture=states.Length==0&&fixture!=null&&File.Exists(Path.Combine(workspace.Root,".manager-ui-fixture"))&&File.Exists(Path.Combine(fixture,"Manager.ConsoleProbe.dll"))&&AssemblyName.GetAssemblyName(Path.Combine(fixture,"Manager.ConsoleProbe.dll")).Name=="Manager.ConsoleProbe";
         string? fixtureImport=null;
         if(canFixture){
-            fixtureImport=Path.Combine(Path.GetTempPath(),"pigeon-manager-import-fixture-"+Guid.NewGuid().ToString("N"));
+            fixtureImport=Path.Combine(Path.GetTempPath(),"utsl-manager-import-fixture-"+Guid.NewGuid().ToString("N"));
             foreach(string directory in Directory.EnumerateDirectories(fixture!,"*",SearchOption.AllDirectories))Directory.CreateDirectory(Path.Combine(fixtureImport,Path.GetRelativePath(fixture!,directory)));
             foreach(string file in Directory.EnumerateFiles(fixture!,"*",SearchOption.AllDirectories)){string destination=Path.Combine(fixtureImport,Path.GetRelativePath(fixture!,file));Directory.CreateDirectory(Path.GetDirectoryName(destination)!);File.Copy(file,destination);}
         }

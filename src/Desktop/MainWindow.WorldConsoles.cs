@@ -4,7 +4,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 
 public sealed partial class MainWindow {
     sealed class ConsolePane {

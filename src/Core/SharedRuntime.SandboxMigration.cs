@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 public sealed record LegacySandboxEntry(string Directory, int Run, string GenerationId, string ManifestSha256, string PolicySha256);
 public sealed record LegacySandboxPlan(string ProfileId, string ServerDirectory, string Current, string Previous,

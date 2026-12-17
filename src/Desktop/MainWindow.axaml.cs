@@ -11,7 +11,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MapStudio;
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 
 public sealed partial class MainWindow : Window {
     readonly Workspace workspace;
@@ -26,7 +26,7 @@ public sealed partial class MainWindow : Window {
     WindowState stateBeforeFullscreen = WindowState.Normal;
     public MainWindow() {
         InitializeComponent(); workspace = new(Program.Root);
-        client = new(workspace, Path.Combine(workspace.App, "host", "Pigeon.UTSLManager.Host.exe"));
+        client = new(workspace, Path.Combine(workspace.App, "host", "UTSL-Manager.Host.exe"));
         StatusText.Text = workspace.Root;
         VersionText.Text = $"流光工作室  ·  Pigeon-X  ·  {DisplayVersion}";
         StartButton.IsEnabled = StartAllButton.IsEnabled = StopButton.IsEnabled = StopAllButton.IsEnabled = RestartButton.IsEnabled = ProfileButton.IsEnabled = ServerFolderButton.IsEnabled = false;
@@ -186,13 +186,13 @@ public sealed partial class MainWindow : Window {
             Width = 50, Height = 50, CornerRadius = new CornerRadius(12),
             Background = Brush.Parse("#2D3040"), ClipToBounds = true,
             Child = new Image {
-                Source = new Bitmap(AssetLoader.Open(new Uri("avares://Pigeon.UTSLManager/Assets/Branding/UTSl-Manager.png"))),
+                Source = new Bitmap(AssetLoader.Open(new Uri("avares://UTSL-Manager/Assets/Branding/UTSL-Manager.png"))),
                 Stretch = Stretch.UniformToFill
             }
         };
         header.Children.Add(icon);
         var heading = new StackPanel { Spacing = 5, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
-        heading.Children.Add(new TextBlock { Text = "UTSL 服务器管理器", FontSize = 20, FontWeight = FontWeight.SemiBold });
+        heading.Children.Add(new TextBlock { Text = "UTSL-Manager", FontSize = 20, FontWeight = FontWeight.SemiBold });
         var versionLine = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 9 };
         versionLine.Children.Add(new Border {
             Background = Brush.Parse("#2C3850"), CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 2),

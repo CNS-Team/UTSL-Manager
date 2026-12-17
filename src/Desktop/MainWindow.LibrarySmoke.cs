@@ -4,7 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 
 public sealed partial class MainWindow {
     async Task LibrarySmoke(string output, string v1, string v2) {

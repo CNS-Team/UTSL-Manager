@@ -1,4 +1,4 @@
-using Pigeon.Manager;
+using UTSLManager;
 using RuntimeChecks;
 
 if (!OperatingSystem.IsWindows()) { Console.Error.WriteLine("Runtime fixtures require Windows file IDs and the real ConPTY Host."); return 2; }
@@ -12,7 +12,7 @@ Directory.CreateDirectory(output);
 var evidence = new Evidence(output);
 string host = Path.GetFullPath(args[1]), package = Path.GetFullPath(args[2]);
 string v1 = Path.GetFullPath(args[3]), v2 = Path.GetFullPath(args[4]);
-string hostCore = Path.Combine(Path.GetDirectoryName(host)!, "Pigeon.UTSLManager.Core.dll");
+string hostCore = Path.Combine(Path.GetDirectoryName(host)!, "UTSL-Manager.Core.dll");
 string hostAssembly = Path.ChangeExtension(host, ".dll");
 evidence.Require("fixture/v1-v2-same-name-different-hash",
     System.Reflection.AssemblyName.GetAssemblyName(v1).Name == System.Reflection.AssemblyName.GetAssemblyName(v2).Name && Hashes.FileSha(v1) != Hashes.FileSha(v2));

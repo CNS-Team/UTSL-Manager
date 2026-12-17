@@ -1,7 +1,7 @@
 using System.Net.Http;
 using System.Text.Json;
 
-namespace Pigeon.Manager.Host;
+namespace UTSLManager.Host;
 
 // HTTP 200 alone also occurs for missing/stopped worlds. Check the API body and
 // every configured name, then query each world's status before releasing the queue.

@@ -64,7 +64,7 @@ function Built([string]$Project,[string]$File) {
     return $path
 }
 $runner=Built 'RuntimeTests' 'Manager.RuntimeTests.exe'
-$hostExe=Built 'Host' 'Pigeon.UTSLManager.Host.exe'
+$hostExe=Built 'Host' 'UTSL-Manager.Host.exe'
 $fixture=Split-Path -Parent (Built 'RuntimeFixture' 'Manager.RuntimeFixture.exe')
 $v1=Built 'RuntimePluginV1' 'RuntimeFixture.Plugin.dll'
 $v2=Built 'RuntimePluginV2' 'RuntimeFixture.Plugin.dll'
@@ -75,12 +75,12 @@ $actualCoreDll=Join-Path $ActualCore 'lib/UnifierTSL.dll'
 if(!(Test-Path -LiteralPath $actualCoreDll)){$actualCoreDll=Join-Path $ActualCore 'UnifierTSL.dll'}
 if(!(Test-Path -LiteralPath $actualCoreDll)){throw "Actual core DLL not found under $ActualCore"}
 $stage='bind release binaries'
-$managerCore=Built 'Core' 'Pigeon.UTSLManager.Core.dll'
-$hostCore=Built 'Host' 'Pigeon.UTSLManager.Core.dll'
-$runnerCore=Built 'RuntimeTests' 'Pigeon.UTSLManager.Core.dll'
+$managerCore=Built 'Core' 'UTSL-Manager.Core.dll'
+$hostCore=Built 'Host' 'UTSL-Manager.Core.dll'
+$runnerCore=Built 'RuntimeTests' 'UTSL-Manager.Core.dll'
 $coreHash=(Get-FileHash -LiteralPath $managerCore -Algorithm SHA256).Hash
 if((Get-FileHash -LiteralPath $hostCore -Algorithm SHA256).Hash -ne $coreHash -or (Get-FileHash -LiteralPath $runnerCore -Algorithm SHA256).Hash -ne $coreHash){throw 'Host/runner/Core Release DLL hashes differ'}
-@($runner,$hostExe,(Built 'Host' 'Pigeon.UTSLManager.Host.dll'),$managerCore,$hostCore,$runnerCore,$moduleTester,$coreModule,$childModule,(Built 'ModuleSupport' 'RuntimeFixture.ModuleSupport.dll'),$actualCoreDll) |
+@($runner,$hostExe,(Built 'Host' 'UTSL-Manager.Host.dll'),$managerCore,$hostCore,$runnerCore,$moduleTester,$coreModule,$childModule,(Built 'ModuleSupport' 'RuntimeFixture.ModuleSupport.dll'),$actualCoreDll) |
     ForEach-Object { [ordered]@{path=$_;bytes=(Get-Item -LiteralPath $_).Length;sha256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash} } |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $run 'binary-binding.json') -Encoding utf8
 $sourcesBuilt=SourceSnapshot

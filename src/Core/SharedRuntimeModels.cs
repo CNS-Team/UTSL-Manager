@@ -1,4 +1,4 @@
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 public sealed record PluginArtifact(string FileName, string Name, string Version, long Bytes, string Sha256);
 

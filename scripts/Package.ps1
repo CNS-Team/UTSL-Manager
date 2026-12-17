@@ -6,7 +6,7 @@ $destination=[IO.Path]::GetFullPath($Destination)
 if(Test-Path -LiteralPath $destination){throw 'Destination already exists; do not overwrite user packages/data.'}
 $appRelative='依赖/App'
 $app=Join-Path $destination $appRelative
-$launcherName='UTSl-Manager.exe'
+$launcherName='UTSL-Manager.exe'
 $launcher=Join-Path $destination $launcherName
 $map=Join-Path $root 'external/MapStudio'
 & (Join-Path $map 'scripts/Import-Dependencies.ps1') -EngineSource (Join-Path $MapDependencyRoot 'engine') -TEditSource (Join-Path $MapDependencyRoot 'lib/TEdit')|Format-List
@@ -30,7 +30,7 @@ $dotnet=Split-Path (Get-Command dotnet).Source
 $sdk=(& dotnet --list-sdks|Select-String '^10\.'|Select-Object -Last 1).ToString().Split(' ')[0]
 Add-Type -Path (Join-Path $dotnet "sdk/$sdk/Microsoft.NET.HostModel.dll")
 $pack=Get-ChildItem (Join-Path $dotnet 'packs/Microsoft.NETCore.App.Host.win-x64') -Directory|Where-Object Name -like '10.*'|Sort-Object {[version]$_.Name}|Select-Object -Last 1
-$managerRelative="$appRelative/manager/Pigeon.UTSLManager.dll"
+$managerRelative="$appRelative/manager/UTSL-Manager.dll"
 $managerAssembly=Join-Path $destination $managerRelative
 $searchOptions=[Microsoft.NET.HostModel.AppHost.HostWriter+DotNetSearchOptions]::new()
 $searchOptions.Location='AppRelative, EnvironmentVariable, Global'
@@ -38,14 +38,14 @@ $searchOptions.AppRelativeDotNet='依赖/Runtime'
 # Copy the manager assembly's Win32 resources, including its ApplicationIcon, to the root apphost.
 [Microsoft.NET.HostModel.AppHost.HostWriter]::CreateAppHost((Join-Path $pack.FullName 'runtimes/win-x64/native/apphost.exe'),$launcher,$managerRelative,$true,$managerAssembly,$false,$false,$searchOptions)
 $searchOptions.AppRelativeDotNet='../../Runtime'
-$hostAssembly=Join-Path $app 'host/Pigeon.UTSLManager.Host.dll'
-$hostLauncher=Join-Path $app 'host/Pigeon.UTSLManager.Host.exe'
-[Microsoft.NET.HostModel.AppHost.HostWriter]::CreateAppHost((Join-Path $pack.FullName 'runtimes/win-x64/native/apphost.exe'),$hostLauncher,'Pigeon.UTSLManager.Host.dll',$true,$hostAssembly,$false,$false,$searchOptions)
+$hostAssembly=Join-Path $app 'host/UTSL-Manager.Host.dll'
+$hostLauncher=Join-Path $app 'host/UTSL-Manager.Host.exe'
+[Microsoft.NET.HostModel.AppHost.HostWriter]::CreateAppHost((Join-Path $pack.FullName 'runtimes/win-x64/native/apphost.exe'),$hostLauncher,'UTSL-Manager.Host.dll',$true,$hostAssembly,$false,$false,$searchOptions)
 $forbidden = @(Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object {
     $_.Extension -in '.bat','.cmd','.ps1','.psm1','.psd1','.vbs','.vbe','.wsf','.hta','.js','.cjs','.mjs','.sh','.py' -or
-    $_.Name -match '^(Manager\.(Tests|RuntimeTests|StartupTests|ConsoleProbe|RuntimeFixture)|Pigeon\.(Terminal\.MemoryTests|ConsoleDecision\.Bench))\.'
+    $_.Name -match '^(Manager\.(Tests|RuntimeTests|StartupTests|ConsoleProbe|RuntimeFixture)|UTSL-Manager\.(Terminal\.MemoryTests|ConsoleDecision\.Bench))\.'
 })
 if($forbidden.Count){throw ('Runtime package must contain product code only, no scripts/test tools: '+($forbidden.Name -join ', '))}
 $facts=@(Get-ChildItem -LiteralPath $app -Recurse -File|ForEach-Object{[ordered]@{path=[IO.Path]::GetRelativePath($destination,$_.FullName);bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}})+@([ordered]@{path=$launcherName;bytes=(Get-Item -LiteralPath $launcher).Length;sha256=(Get-FileHash -LiteralPath $launcher).Hash})
-[ordered]@{at=(Get-Date -Format o);version='0.2.0';source=(git -C $root rev-parse HEAD 2>$null);mapSource=(git -C $map rev-parse HEAD);scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
+[ordered]@{at=(Get-Date -Format o);version='0.2.1';source=(git -C $root rev-parse HEAD 2>$null);mapSource=(git -C $map rev-parse HEAD);scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
 Get-Item -LiteralPath $launcher|Select-Object FullName,Length

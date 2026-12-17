@@ -6,7 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using VtNetCore.VirtualTerminal;
 using VtNetCore.XTermParser;
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 public sealed class TerminalSession {
     // Only the collector touches the VT parser. The UI reads completed immutable
     // frames and publishes viewport requests; it never takes the parser's lock.

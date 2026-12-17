@@ -2,7 +2,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace Pigeon.Manager.Host;
+namespace UTSLManager.Host;
 
 static class ManagedShutdownChannel
 {

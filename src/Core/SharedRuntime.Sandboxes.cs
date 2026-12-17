@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 public sealed partial class SharedRuntime {
     const string SandboxOwnerFile = ".manager-sandbox.json";

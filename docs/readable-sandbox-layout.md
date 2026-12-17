@@ -1,7 +1,7 @@
 # TSM-style readable UTSL layout
 
 ```
-UTSl-Manager.exe
+UTSL-Manager.exe
 Plugins/                       # DLLs only; readable -variant-01 aliases if needed
 Server/
   World/                       # ALL servers' world files and world backups

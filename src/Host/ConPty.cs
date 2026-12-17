@@ -3,8 +3,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
-using Pigeon.Manager;
-namespace Pigeon.Manager.Host;
+using UTSLManager;
+namespace UTSLManager.Host;
 
 sealed class ConPty : IDisposable {
     readonly FileStream input, output;

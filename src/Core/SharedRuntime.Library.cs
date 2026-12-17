@@ -1,4 +1,4 @@
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 public sealed partial class SharedRuntime {
     sealed record LibraryDocument(int SchemaVersion, PluginArtifact[] Current, PluginArtifact[]? ExpectedAliases = null);

@@ -2,5 +2,5 @@
   <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>Manager.RuntimeTests</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
   <ItemGroup><Compile Include="*.cs" Exclude="PluginEntry.cs"/></ItemGroup>
   <ItemGroup Condition="'$(RuntimeCoreAssembly)' == ''"><ProjectReference Include="../Core/Core.csproj"/></ItemGroup>
-  <ItemGroup Condition="'$(RuntimeCoreAssembly)' != ''"><Reference Include="Pigeon.UTSLManager.Core"><HintPath>$(RuntimeCoreAssembly)</HintPath></Reference></ItemGroup>
+  <ItemGroup Condition="'$(RuntimeCoreAssembly)' != ''"><Reference Include="UTSL-Manager.Core"><HintPath>$(RuntimeCoreAssembly)</HintPath></Reference></ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 public sealed class Workspace {
     readonly object auditGate = new();
@@ -21,7 +21,16 @@ public sealed class Workspace {
     public string Backups => Path.Combine(Settings, "Backups");
     public string Maps => Worlds;
     public string App => Path.Combine(Dependencies, "App");
-    public string Pipe => "PigeonUTSL_" + Hashes.RootId(Root);
+    public string Pipe => "UTSL_Manager_" + Hashes.RootId(Root);
+    public static string DesktopRoot(string? processPath, string baseDirectory) {
+        var directory = new DirectoryInfo(Path.GetDirectoryName(processPath) ?? baseDirectory);
+        if (directory.Name.Equals("manager", StringComparison.OrdinalIgnoreCase) &&
+            directory.Parent?.Name.Equals("App", StringComparison.OrdinalIgnoreCase) == true &&
+            directory.Parent.Parent is { } parent)
+            return parent.Name == "依赖" ? parent.Parent!.FullName : parent.FullName;
+        return string.Equals(Path.GetFileName(processPath), "UTSL-Manager.exe", StringComparison.OrdinalIgnoreCase)
+            ? directory.FullName : Path.GetFullPath(Path.Combine(baseDirectory, "..", ".."));
+    }
     public Workspace(string root) {
         Root = Path.GetFullPath(root);
         Compact = Directory.Exists(Path.Combine(Root, "依赖"));

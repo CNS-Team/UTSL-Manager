@@ -1,4 +1,4 @@
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 // Copy into a new sibling installation. The old package remains a complete rollback target.
 public static class CompactMigration {
@@ -34,7 +34,7 @@ public static class CompactMigration {
             CopyTree(Workspace.Under(release, "依赖"), copy.Dependencies);
             CopyTree(Workspace.Under(release, "Plugins"), copy.Library);
             SharedRuntime.MigratePluginDirectory(copy);
-            File.Copy(Workspace.Under(release, "UTSl-Manager.exe"), Workspace.Under(staging, "UTSl-Manager.exe"));
+            File.Copy(Workspace.Under(release, "UTSL-Manager.exe"), Workspace.Under(staging, "UTSL-Manager.exe"));
         }
         CopyTree(source.Data, copy.Data, ["host.lock", "manager-deployment.lock", "runtime-slots", "runtime-runs", "runs", "Library"]);
         CopyTree(source.Backups, copy.Backups);

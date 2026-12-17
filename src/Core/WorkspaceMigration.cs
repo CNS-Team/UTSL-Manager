@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 // Explicit, stopped-only, one-time conversion. Normal starts never run migration
 // scripts and never guess which files may be deleted.

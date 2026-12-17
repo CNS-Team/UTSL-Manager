@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Text.Json;
-using Pigeon.Manager;
+using UTSLManager;
 
 if (args.Length is < 3 or > 4 || args[1] is not ("prepare" or "run" or "inspect" or "stop" or "link-desktop")
     || (args[1] == "link-desktop") != (args.Length == 4)) {
@@ -17,7 +17,7 @@ var profiles = workspace.Load();
 if (profiles.Count != 2 || profiles.Any(p => p.ExistingDirectory != null || p.AutoStart
     || p.Id is not ("local-pigeongame" or "local-pigeonlive")
     || !p.Ports.All(n => n is 22020 or 22021 or 27877 or 27878))) throw new IOException("Local source roster mismatch");
-var client = new HostClient(workspace, Path.Combine(workspace.App, "host", "Pigeon.UTSLManager.Host.exe"));
+var client = new HostClient(workspace, Path.Combine(workspace.App, "host", "UTSL-Manager.Host.exe"));
 if (args[1] != "link-desktop") await client.EnsureStarted();
 var checks = new List<object>();
 int failed = 0;
@@ -81,9 +81,9 @@ try {
     } else if (args[1] == "link-desktop") {
         var target = new Workspace(args[3]);
         if (target.Root.StartsWith(@"\\") || target.Load().Count != 0
-            || !File.Exists(Path.Combine(target.Root, "UTSl-Manager.exe")))
+            || !File.Exists(Path.Combine(target.Root, "UTSL-Manager.exe")))
             throw new IOException("Only an empty local desktop manager roster may be linked");
-        var desktop = new HostClient(target, Path.Combine(target.App, "host", "Pigeon.UTSLManager.Host.exe"));
+        var desktop = new HostClient(target, Path.Combine(target.App, "host", "UTSL-Manager.Host.exe"));
         await desktop.EnsureStarted();
         void RequireLink(string name, bool pass, object? detail = null) {
             Check(name, pass, detail);

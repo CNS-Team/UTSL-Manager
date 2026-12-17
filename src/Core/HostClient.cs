@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
-namespace Pigeon.Manager;
+namespace UTSLManager;
 public sealed class HostClient(Workspace workspace, string hostExecutable) {
     public async Task<Reply> Send(Request request, int timeoutMs = 5000) {
         using var cancel = new CancellationTokenSource(timeoutMs);

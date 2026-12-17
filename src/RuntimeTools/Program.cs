@@ -1,4 +1,4 @@
-using Pigeon.Manager;
+using UTSLManager;
 using System.Text;
 
 // The Host pipe and persisted JSON are UTF-8. Redirected stdout must use
@@ -24,7 +24,7 @@ try {
         string current = Path.Combine(workspace.Data, "servers.json");
         string expectedCurrent = args[4], expectedBackup = args[5];
         if (Hashes.FileSha(current) != expectedCurrent || Hashes.FileSha(source) != expectedBackup) throw new IOException("PROFILE_REPAIR_INPUT_HASH_CHANGED");
-        var repairClient = new HostClient(workspace, Path.Combine(workspace.App, "host", "Pigeon.UTSLManager.Host.exe"));
+        var repairClient = new HostClient(workspace, Path.Combine(workspace.App, "host", "UTSL-Manager.Host.exe"));
         var before = await repairClient.Send(new("list"));
         if (!before.Ok || before.Servers is null || before.StartupQueue?.Active == true || before.StopQueue?.Active == true) throw new IOException("PROFILE_REPAIR_HOST_NOT_IDLE");
         var document = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(current, Encoding.UTF8))!.AsArray();
@@ -89,7 +89,7 @@ try {
     if (args[1] == "world-plan") { Console.WriteLine(Json.Encode(new { ok = true, worlds = new WorkspaceMigration(workspace).PlanWorlds() })); return 0; }
     if (args[1] == "migrate-layout") { Console.WriteLine(Json.Encode(new WorkspaceMigration(workspace).Apply())); return 0; }
     if (args[1] is "request" or "control" && args.Length == 3) {
-        var control = new HostClient(workspace, Path.Combine(workspace.App, "host", "Pigeon.UTSLManager.Host.exe"));
+        var control = new HostClient(workspace, Path.Combine(workspace.App, "host", "UTSL-Manager.Host.exe"));
         var reply = await control.Send(args[1] == "control" ? new Request(args[2]) : Json.Decode<Request>(args[2]), 600_000);
         Console.WriteLine(Json.Encode(reply)); return reply.Ok ? 0 : 1;
     }
@@ -103,7 +103,7 @@ try {
     }
     // All mutations use the live Host gates and exact process ownership checks.
     // The CLI never opens a game process or bypasses the manager lifecycle.
-    var client = new HostClient(workspace, Path.Combine(workspace.App, "host", "Pigeon.UTSLManager.Host.exe"));
+    var client = new HostClient(workspace, Path.Combine(workspace.App, "host", "UTSL-Manager.Host.exe"));
     if (args[1] == "import-current") {
         var plugins = await client.Send(new("runtime-import-current", profile.Id), 600_000);
         if (!plugins.Ok) throw new IOException(plugins.Message);

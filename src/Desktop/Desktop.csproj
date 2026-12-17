@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>WinExe</OutputType><AssemblyName>Pigeon.UTSLManager</AssemblyName><Title>UTSL服务器管理器</Title><Product>UTSL服务器管理器</Product><Description>UTSL多服务器管理器</Description><Version>0.2.0</Version><ApplicationIcon>../../assets/branding/UTSl-Manager.ico</ApplicationIcon></PropertyGroup>
+  <PropertyGroup><OutputType>WinExe</OutputType><AssemblyName>UTSL-Manager</AssemblyName><Title>UTSL-Manager</Title><Product>UTSL-Manager</Product><Description>UTSL-Manager 多服务器管理器</Description><Version>0.2.1</Version><ApplicationIcon>../../assets/branding/UTSL-Manager.ico</ApplicationIcon></PropertyGroup>
   <ItemGroup><PackageReference Include="Avalonia" Version="12.1.2"/><PackageReference Include="Avalonia.Desktop" Version="12.1.2"/><PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2"/><PackageReference Include="Lucide.Avalonia" Version="0.2.27"/></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" Condition="'$(FrozenRuntimeDirectory)' == ''"/>
     <ProjectReference Include="../../external/MapStudio/src/Studio/Studio.csproj" Condition="'$(FrozenRuntimeDirectory)' == ''"/>
     <ProjectReference Include="../Terminal.VtNetCore/VtNetCore.csproj" Condition="'$(FrozenTerminalAssembly)' == ''"/>
     <Reference Include="VtNetCore" Condition="'$(FrozenTerminalAssembly)' != ''"><HintPath>$(FrozenTerminalAssembly)</HintPath></Reference>
-    <Reference Include="Pigeon.UTSLManager.Core" Condition="'$(FrozenRuntimeDirectory)' != ''"><HintPath>$(FrozenRuntimeDirectory)/Pigeon.UTSLManager.Core.dll</HintPath></Reference>
+    <Reference Include="UTSL-Manager.Core" Condition="'$(FrozenRuntimeDirectory)' != ''"><HintPath>$(FrozenRuntimeDirectory)/UTSL-Manager.Core.dll</HintPath></Reference>
     <Reference Include="UTSL.MapStudio" Condition="'$(FrozenRuntimeDirectory)' != ''"><HintPath>$(FrozenRuntimeDirectory)/UTSL.MapStudio.dll</HintPath></Reference>
   </ItemGroup>
-  <Target Name="RequireFrozenRuntime" BeforeTargets="ResolveReferences" Condition="'$(FrozenRuntimeDirectory)' != '' And (!Exists('$(FrozenRuntimeDirectory)/Pigeon.UTSLManager.Core.dll') Or !Exists('$(FrozenRuntimeDirectory)/UTSL.MapStudio.dll'))">
+  <Target Name="RequireFrozenRuntime" BeforeTargets="ResolveReferences" Condition="'$(FrozenRuntimeDirectory)' != '' And (!Exists('$(FrozenRuntimeDirectory)/UTSL-Manager.Core.dll') Or !Exists('$(FrozenRuntimeDirectory)/UTSL.MapStudio.dll'))">
     <Error Text="FrozenRuntimeDirectory must contain the approved Core and MapStudio DLLs."/>
   </Target>
-  <ItemGroup><AvaloniaResource Include="../../assets/branding/UTSl-Manager.ico" Link="Assets/Branding/UTSl-Manager.ico"/><AvaloniaResource Include="../../assets/branding/UTSl-Manager.png" Link="Assets/Branding/UTSl-Manager.png"/></ItemGroup>
+  <ItemGroup><AvaloniaResource Include="../../assets/branding/UTSL-Manager.ico" Link="Assets/Branding/UTSL-Manager.ico"/><AvaloniaResource Include="../../assets/branding/UTSL-Manager.png" Link="Assets/Branding/UTSL-Manager.png"/></ItemGroup>
 </Project>

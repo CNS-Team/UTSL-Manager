@@ -4,7 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 
 public sealed partial class MainWindow {
     // Opt-in extension to the existing marked, empty-workspace Probe fixture.

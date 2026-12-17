@@ -1,4 +1,4 @@
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 // Hashes identify bytes, not directory names. Keep the operator-facing layout
 // readable while retaining exact revision pinning in the catalog.

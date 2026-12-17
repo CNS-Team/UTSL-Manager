@@ -1,4 +1,4 @@
-# Pigeon-UTSLManager
+# UTSL-Manager
 
 <p align="center">
   <strong>Windows 平台 UTSL 多服务器管理器 · 内置三世界地图工坊</strong>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.2.0-7957D5" alt="Version 0.2.0">
+  <img src="https://img.shields.io/badge/version-0.2.1-7957D5" alt="Version 0.2.1">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/UI-Avalonia%2012.1-8A2BE2" alt="Avalonia 12.1">
@@ -21,7 +21,7 @@
   <a href="#功能使用">功能使用</a> ·
   <a href="#程序目录">程序目录</a> ·
   <a href="#本地构建">本地构建</a> ·
-  <a href="https://github.com/CNS-Team/Pigeon-UTSLManager/issues">问题反馈</a>
+  <a href="https://github.com/CNS-Team/UTSL-Manager/issues">问题反馈</a>
 </p>
 
 > [!IMPORTANT]
@@ -34,7 +34,7 @@
 
 ## 项目简介
 
-Pigeon-UTSLManager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查看控制台、维护插件版本，并在同一窗口生成三世界地图。界面与后台分离，服务器加载和日志处理不占用界面线程。
+UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查看控制台、维护插件版本，并在同一窗口生成三世界地图。界面与后台分离，服务器加载和日志处理不占用界面线程。
 
 | 仓库内容 | 说明 |
 | --- | --- |
@@ -58,7 +58,7 @@ Pigeon-UTSLManager 用一个暗色桌面窗口管理多套 UTSL 服务器，集�
 
 ## 快速开始
 
-1. **打开管理器**：运行根目录 `UTSl-Manager.exe`。首次启动名册为空，不会自动启动服务器。
+1. **打开管理器**：运行根目录 `UTSL-Manager.exe`。首次启动名册为空，不会自动启动服务器。
 2. **添加服务端**：点击「复制导入服务端包」，选择已停止的完整 UTSL 包；也可「登记现有目录」原地管理。
 3. **核对配置**：在「启动设置 → 原生配置」检查游戏端口、世界列表和 REST。不同服务器必须使用不同端口。
 4. **选择运行方式**：直接启动原包，或按下文在「总插件库」配置独立沙箱。
@@ -99,8 +99,8 @@ Pigeon-UTSLManager 用一个暗色桌面窗口管理多套 UTSL 服务器，集�
 ## 程序目录
 
 ```text
-Pigeon-UTSLManager/
-├─ UTSl-Manager.exe          主程序
+UTSL-Manager/
+├─ UTSL-Manager.exe          主程序
 ├─ Plugins/                 总插件库，可见目录只放 DLL
 ├─ Server/
 │  ├─ World/                集中地图目录、地图生成批次
@@ -116,15 +116,15 @@ Pigeon-UTSLManager/
 
 地图统一到 `Server/World` 需要完成显式迁移；旧包不会被静默搬动或清理。同一集中目录中的不同服务器地图必须使用不同文件名。目录迁移说明见 [可读目录布局](docs/readable-sandbox-layout.md)。
 
-`UTSl-Manager.exe` 负责界面，`Pigeon.UTSLManager.Host.exe` 负责后台管理，每服 `UnifierTSL.exe` 负责实际游戏。三个世界属于同一 UTSL 进程；沙箱是运行目录隔离，不是针对恶意插件的权限隔离。
+`UTSL-Manager.exe` 负责界面，`UTSL-Manager.Host.exe` 负责后台管理，每服 `UnifierTSL.exe` 负责实际游戏。三个世界属于同一 UTSL 进程；沙箱是运行目录隔离，不是针对恶意插件的权限隔离。
 
 ## 本地构建
 
 **环境**：Windows 10 1809+ / Windows 11、.NET 10 SDK；执行开发脚本需 PowerShell 7。地图 worker 另需 .NET 9 运行时，地图流水线需 .NET 10 Windows Desktop 运行时。
 
 ```powershell
-git clone --recurse-submodules https://github.com/CNS-Team/Pigeon-UTSLManager.git
-cd Pigeon-UTSLManager
+git clone --recurse-submodules https://github.com/CNS-Team/UTSL-Manager.git
+cd UTSL-Manager
 ./scripts/Build.ps1
 ```
 
@@ -142,7 +142,7 @@ cd Pigeon-UTSLManager
 | --- | --- |
 | 启动队列等待或失败 | 核对端口、REST 配置、世界名称及服务器日志；HTTP 200 的「世界不存在」不算就绪 |
 | 显示 `EXTERNAL` | 原进程由管理器外启动，先通过原方式正常停止，再从管理器启动 |
-| 远程桌面显示异常 | 使用 `UTSl-Manager.exe --software-rendering`；检查 `Data/ui-startup.jsonl` |
+| 远程桌面显示异常 | 使用 `UTSL-Manager.exe --software-rendering`；检查 `Data/ui-startup.jsonl` |
 | 插件更新未生效 | 确认目标服选择了新版本，并在停止后重新启动 |
 
 反馈问题请附管理器版本、操作步骤和脱敏日志。服务器状态正常不等于玩家进服、准入与跨世界传送已通过测试。

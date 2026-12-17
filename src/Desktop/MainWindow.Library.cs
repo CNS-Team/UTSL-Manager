@@ -10,7 +10,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 
 public sealed partial class MainWindow {
     sealed class ArtifactChoice(PluginArtifact artifact, bool available, bool archived, Action<ArtifactChoice, bool> changed) : INotifyPropertyChanged {

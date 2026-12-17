@@ -5,7 +5,7 @@
 ## 目录与所有权
 
 ```text
-UTSl-Manager.exe
+UTSL-Manager.exe
 Core/Engines/UnifierTSL-<名称>-r0001/ 已收录的 UTSL 核心与代码依赖
 Plugins/                            每个插件仅一个当前版本 DLL
 Plugins/Archive/                    历史版本集中归档，可读取和回退

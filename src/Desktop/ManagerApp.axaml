@@ -1,4 +1,4 @@
-<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Pigeon.Manager.Desktop.ManagerApp" RequestedThemeVariant="Dark">
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="UTSLManager.Desktop.ManagerApp" RequestedThemeVariant="Dark">
  <Application.Styles>
   <FluentTheme/>
   <Style Selector="Window"><Setter Property="FontFamily" Value="Microsoft YaHei UI"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#E8E9EF"/><Setter Property="Background" Value="#18191D"/></Style>

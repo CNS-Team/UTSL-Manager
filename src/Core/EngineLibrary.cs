@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 public sealed record EngineArtifact(string Revision, string Name, string Version, long Bytes, int FileCount, string Directory);
 public sealed record EngineFile(string Path, long Bytes, string Sha256);

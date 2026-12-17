@@ -1,4 +1,4 @@
-using Pigeon.Manager;
+using UTSLManager;
 
 static class PluginLayoutTests {
     static void Check(bool ok, string name) {

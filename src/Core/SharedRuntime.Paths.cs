@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 public sealed partial class SharedRuntime {
     sealed record ConfigPathCheck(string File, string Field, string State, string Basis);

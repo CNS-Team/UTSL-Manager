@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 // Generations separate processes and data paths; they are not an OS security boundary.
 public sealed partial class SharedRuntime(Workspace workspace) {

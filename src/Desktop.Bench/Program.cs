@@ -13,10 +13,10 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
-using Pigeon.Manager;
-using Pigeon.Manager.Desktop;
+using UTSLManager;
+using UTSLManager.Desktop;
 
-namespace Pigeon.Manager.Desktop {
+namespace UTSLManager.Desktop {
     // Injected into the private copy only, after TerminalView's real draw loop.
     static class ConsoleBenchHooks {
         public sealed record Paint(long Count, TerminalFrame Frame, long Timestamp);

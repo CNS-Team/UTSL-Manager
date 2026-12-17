@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-namespace Pigeon.Manager;
+namespace UTSLManager;
 
 // This is deliberately separate from legacy migration: it moves only a failed
 // Prepare diagnostic, never a runtime payload, manifest, or persistent mapping.

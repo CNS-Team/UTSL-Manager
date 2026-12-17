@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Pigeon.Manager;
+using UTSLManager;
 if (args is ["--plugin-layout"]) {
     PluginLayoutTests.Run();
     return 0;
@@ -14,6 +14,10 @@ void Check(string name, bool ok) { results.Add(new { name, pass = ok }); if (ok)
 bool Reject(Action action) { try { action(); return false; } catch { return true; } }
 Check("root-layout", new[] { workspace.Library, workspace.Servers, workspace.Worlds, workspace.Backups, workspace.Data }.All(Directory.Exists));
 PluginLayoutTests.Run();
+foreach (var sub in new[] { "", "App/manager", "依赖/App/manager" }) {
+    var exe = Path.Combine(output, sub, "UTSL-Manager.exe");
+    Check("desktop-root-" + sub, Workspace.DesktopRoot(exe, Path.GetDirectoryName(exe)!) == output);
+}
 Check("path-traversal-rejected", Reject(() => Workspace.Under(workspace.Servers, "../escape")));
 Check("absolute-path-rejected", Reject(() => Workspace.Under(workspace.Servers, output)));
 Check("new-roster-empty-no-example-production", workspace.Load().Count == 0);
@@ -82,7 +86,7 @@ Check("external-force-stop-refused", !(await refClient.Send(new("force-stop", re
 Check("stale-pid-identity-rejected", !new ProcessIdentity(state1.Identity.Pid, state1.Identity.StartedUtcTicks - 1, state1.Identity.Executable).IsCurrent());
 Check("path-identity-mismatch-rejected", !new ProcessIdentity(state1.Identity.Pid, state1.Identity.StartedUtcTicks, state2.Identity!.Executable).IsCurrent());
 workspace.AddPlugins([typeof(Workspace).Assembly.Location]); Check("plugin-metadata-without-load", workspace.Plugins().Length == 1);
-Check("plugin-update-running-server-rejected", !(await Call("apply-plugins", p1.Id, files: ["Pigeon.UTSLManager.Core.dll"])).Ok);
+Check("plugin-update-running-server-rejected", !(await Call("apply-plugins", p1.Id, files: ["UTSL-Manager.Core.dll"])).Ok);
 var newClient = new HostClient(workspace, Path.GetFullPath(args[1])); await newClient.EnsureStarted();
 Check("client-reconnect-keeps-same-pid", (await newClient.Send(new("list"))).Servers!.Single(s => s.Profile.Id == p1.Id).Identity == state1.Identity);
 if(args.Length==4) {
@@ -107,8 +111,8 @@ Check("force-stop-wrong-generation-refused", !(await Call("force-stop", p1.Id, i
 var stop1 = await Call("stop", p1.Id); Check("single-graceful-off-exits", stop1.Ok && !state1.Identity.IsCurrent());
 Check("other-instance-survives-stop", state2.Identity!.IsCurrent());
 await Task.Delay(300);
-var applied = await Call("apply-plugins", p1.Id, files: ["Pigeon.UTSLManager.Core.dll"]); Check("plugin-copy-to-stopped-only", applied.Ok);
-Check("copied-plugin-exact-sha", Hashes.FileSha(Path.Combine(workspace.ServerDirectory(p1), "Plugins", "Pigeon.UTSLManager.Core.dll")) == Hashes.FileSha(typeof(Workspace).Assembly.Location));
+var applied = await Call("apply-plugins", p1.Id, files: ["UTSL-Manager.Core.dll"]); Check("plugin-copy-to-stopped-only", applied.Ok);
+Check("copied-plugin-exact-sha", Hashes.FileSha(Path.Combine(workspace.ServerDirectory(p1), "Plugins", "UTSL-Manager.Core.dll")) == Hashes.FileSha(typeof(Workspace).Assembly.Location));
 Check("backup-manifest-recorded", Directory.GetFiles(workspace.Backups, "manifest.json", SearchOption.AllDirectories).Length == 1);
 Check("cannot-stop-host-with-live-server", !(await Call("shutdown-host")).Ok);
 Check("second-server-graceful-stop", (await Call("stop", p2.Id)).Ok);

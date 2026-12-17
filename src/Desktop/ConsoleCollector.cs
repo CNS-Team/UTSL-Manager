@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Pigeon.Manager.Desktop;
+namespace UTSLManager.Desktop;
 
 // One background reader, one replaceable result: a slow UI cannot accumulate
 // dispatcher callbacks or a second backlog of logs. Only visible panes are read.

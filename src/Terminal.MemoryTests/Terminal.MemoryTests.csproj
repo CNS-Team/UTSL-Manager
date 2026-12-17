@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>Pigeon.Terminal.MemoryTests</AssemblyName></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>UTSL-Manager.Terminal.MemoryTests</AssemblyName></PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.2"/>
-    <Reference Include="Pigeon.UTSLManager.Core"><HintPath>$(CoreReference)</HintPath></Reference>
+    <Reference Include="UTSL-Manager.Core"><HintPath>$(CoreReference)</HintPath></Reference>
     <Reference Include="VtNetCore"><HintPath>$(VtReference)</HintPath></Reference>
     <Compile Include="../Desktop/TerminalView.cs" Link="Product/TerminalView.cs"/>
   </ItemGroup>
