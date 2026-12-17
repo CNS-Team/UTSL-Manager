@@ -60,7 +60,7 @@ UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查�
 
 管理器的 Terraria 1.4.6.2 适配对应以下两个 Pigeon-X 子模块。点击项目名查看该版本的上游代码。
 
-- [UnifierTSL](https://github.com/Pigeon-X/UnifierTSL/tree/1.4.6.2) 位于 [external/UnifierTSL](external/UnifierTSL)，负责多世界运行和子服加载。
+- [UnifierTSL](https://github.com/Pigeon-X/UnifierTSL/tree/0805e0a25480eed2e07b83630e1b7cc41fc9ebfd) 位于 [external/UnifierTSL](external/UnifierTSL)，负责多世界运行和子服加载。该提交包含 1.4.6.2 标签之后的 TShockAPI 和 ManagedLauncherShutdown 修复。
 - [OTAPI.UnifiedServerProcess](https://github.com/Pigeon-X/OTAPI.UnifiedServerProcess/tree/1.4.6.2) 位于 [external/OTAPI.UnifiedServerProcess](external/OTAPI.UnifiedServerProcess)，提供与上述版本配套的 OTAPI。
 
 已有源码目录执行 `git submodule update --init --recursive`。打包时核对两个提交，并将版本和提交写入安装清单的 `runtimeSources`。服务器仍使用管理器内已导入的核心组合。同步源码不会覆盖运行中的 DLL、世界或配置。
