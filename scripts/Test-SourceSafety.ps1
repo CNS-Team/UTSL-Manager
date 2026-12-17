@@ -40,7 +40,10 @@ try {
         return $true
     }
     foreach ($relative in $files) {
-        if ($relative -eq 'external/MapStudio') { continue }
+        if ($relative -in 'external/MapStudio','external/UnifierTSL','external/OTAPI.UnifiedServerProcess') {
+            if ((git ls-files --stage -- $relative) -notmatch '^160000 ') { throw "Expected gitlink $relative" }
+            continue
+        }
         $brandingImage = $relative -cmatch '^assets/branding/[^/]+\.(png|ico)$'
         $allowed = $relative -in $rootFiles -or $relative -match '^(src|docs|\.github)/'
         if ($brandingImage) { $allowed = $true }

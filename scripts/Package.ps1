@@ -7,6 +7,16 @@ if(Test-Path -LiteralPath $destination){throw 'Destination already exists; do no
 $appRelative='依赖/App'
 $app=Join-Path $destination $appRelative
 $launcherName='UTSL-Manager.exe'
+$runtimeSources=[ordered]@{}
+foreach ($component in 'UnifierTSL','OTAPI.UnifiedServerProcess') {
+    $modulePath="external/$component"
+    $commit=git -C $root rev-parse "HEAD:$modulePath"
+    $checkedOut=git -C (Join-Path $root $modulePath) rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[a-f0-9]{40}$' -or $commit -ne $checkedOut) {
+        throw "Initialize the pinned $component submodule before packaging."
+    }
+    $runtimeSources[$component]=[ordered]@{repository="https://github.com/Pigeon-X/$component";commit=$commit;terraria='1.4.6.2'}
+}
 $launcher=Join-Path $destination $launcherName
 $map=Join-Path $root 'external/MapStudio'
 & (Join-Path $map 'scripts/Import-Dependencies.ps1') -EngineSource (Join-Path $MapDependencyRoot 'engine') -TEditSource (Join-Path $MapDependencyRoot 'lib/TEdit')|Format-List
@@ -47,5 +57,5 @@ $forbidden = @(Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object {
 })
 if($forbidden.Count){throw ('Runtime package must contain product code only, no scripts/test tools: '+($forbidden.Name -join ', '))}
 $facts=@(Get-ChildItem -LiteralPath $app -Recurse -File|ForEach-Object{[ordered]@{path=[IO.Path]::GetRelativePath($destination,$_.FullName);bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}})+@([ordered]@{path=$launcherName;bytes=(Get-Item -LiteralPath $launcher).Length;sha256=(Get-FileHash -LiteralPath $launcher).Hash})
-[ordered]@{at=(Get-Date -Format o);version='0.2.1';source=(git -C $root rev-parse HEAD 2>$null);mapSource=(git -C $map rev-parse HEAD);scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
+[ordered]@{at=(Get-Date -Format o);version='0.2.1';source=(git -C $root rev-parse HEAD 2>$null);runtimeSources=$runtimeSources;mapSource=(git -C $map rev-parse HEAD);scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
 Get-Item -LiteralPath $launcher|Select-Object FullName,Length

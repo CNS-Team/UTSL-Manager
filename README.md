@@ -56,6 +56,15 @@ UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查�
 | 地图工坊 | 实时地图预览、特殊种子、连续母图与独立三世界，附接缝地图长图 |
 | 后台运行 | 关闭界面仍可保留服务器，再打开可连接原后台 |
 
+## 运行核心与源码版本
+
+管理器的 Terraria 1.4.6.2 适配对应以下两个 Pigeon-X 子模块。点击项目名查看该版本的上游代码。
+
+- [UnifierTSL](https://github.com/Pigeon-X/UnifierTSL/tree/1.4.6.2) 位于 [external/UnifierTSL](external/UnifierTSL)，负责多世界运行和子服加载。
+- [OTAPI.UnifiedServerProcess](https://github.com/Pigeon-X/OTAPI.UnifiedServerProcess/tree/1.4.6.2) 位于 [external/OTAPI.UnifiedServerProcess](external/OTAPI.UnifiedServerProcess)，提供与上述版本配套的 OTAPI。
+
+已有源码目录执行 `git submodule update --init --recursive`。打包时核对两个提交，并将版本和提交写入安装清单的 `runtimeSources`。服务器仍使用管理器内已导入的核心组合。同步源码不会覆盖运行中的 DLL、世界或配置。
+
 ## 快速开始
 
 1. **打开管理器**：运行根目录 `UTSL-Manager.exe`。首次启动名册为空，不会自动启动服务器。
