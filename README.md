@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.3-7957D5" alt="Version 0.3.3">
+  <img src="https://img.shields.io/badge/version-0.3.4-7957D5" alt="Version 0.3.4">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/UI-Avalonia%2012.1-8A2BE2" alt="Avalonia 12.1">
@@ -131,6 +131,10 @@ UTSL-Manager/
 新包通过 `依赖/layout-v3.json` 识别。旧版继续使用原路径。升级前备份并关闭自启动，停服后退出界面和后台。用新版 Manager.RuntimeTools 对原目录执行 `simple-copy <新包目录>`。保留原安装作为回滚副本，新包就位后对最终路径执行 `simple-prepare`。先检查两服地图和各服插件，再启动。请勿复制旧沙箱、旧索引或手动覆盖插件库。
 
 `UTSL-Manager.exe` 负责界面，`UTSL-Manager.Host.exe` 负责后台管理，每服 `UnifierTSL.exe` 负责实际游戏。三个世界属于同一 UTSL 进程；沙箱是运行目录隔离，不是针对恶意插件的权限隔离。
+
+### 0.3.4 旧版 Core 目录兼容
+
+旧布局中，若本服原有的 Core 目录缺失，管理器会在停服准备时核对当前版、上一版及真实联接。仅在原路径与清单一致且没有另一份目标时重建空目录。此操作不能恢复已删除的文件。若已有同名文件、联接指向异常或两处数据冲突，管理器会保留现场并停止启动。
 
 ### 0.3.3 沙箱与发布包
 

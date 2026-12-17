@@ -190,6 +190,18 @@ public sealed partial class SharedRuntime {
         CheckSandboxSlot(profile, source, previous, state.Previous);
         current = GroupRuntime(profile, source, current, slots, state);
         var manifest = CheckSandboxSlot(profile, source, current, state.Current);
+        if (workspace.Simple && manifest?.Mappings.FirstOrDefault(m => m.Path == "Core") is { } core) {
+            string original = Safe(source, "Core");
+            if (SamePath(core.Target, original) && !Directory.Exists(original)) {
+                // Both generations and the actual junction have been checked. Do
+                // not recreate anything when a competing data location appears.
+                AssertSandboxStopped(profile, source);
+                string other = PersistentTarget(profile, source, "Core");
+                if (File.Exists(other) || Directory.Exists(other) || !CreateExclusiveDirectory(original, IntPtr.Zero))
+                    throw new IOException("BLOCKED_SANDBOX_CORE_CONFLICT");
+                NoLinks(original);
+            }
+        }
         var paths = new SandboxPaths(current, previous, pending, Safe(slots, "retiring"), index, state, workspace.Simple ? manifest : null);
         if (paths.ReuseCandidate is not null) return paths;
         StartPending(profile, source, generation, paths);
@@ -336,6 +348,15 @@ public sealed partial class SharedRuntime {
                     || relative.Equals("world", StringComparison.OrdinalIgnoreCase) || relative.Equals("Core/Worlds", StringComparison.OrdinalIgnoreCase)
                     || relative.Equals("Core/world", StringComparison.OrdinalIgnoreCase) || relative.Equals("lib/Saves/Worlds", StringComparison.OrdinalIgnoreCase));
                 string target = world ? workspace.Worlds : PersistentTarget(profile, source, relative);
+                // Legacy v3 layouts kept the optional Core directory under the server.
+                // Losing the empty target must not reassign an existing junction to
+                // ManagerData. Only the original, pinned mapping can name that path.
+                if (workspace.Simple && !legacy && relative == "Core" && !SamePath(mapping.Target, target)) {
+                    string original = Safe(source, relative);
+                    if (SamePath(mapping.Target, original) && !Directory.Exists(original) && !File.Exists(original)
+                        && !Directory.Exists(target) && !File.Exists(target))
+                        target = original;
+                }
                 if (mapping.Mode != "junction-server-persistent" || !SamePath(mapping.Target, target)
                     || !expectedLinks.Add(relative) || !links.TryGetValue(relative, out string? actual) || !SamePath(actual, target))
                     throw new IOException("BLOCKED_SANDBOX_MAPPING");

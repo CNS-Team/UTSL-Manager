@@ -173,6 +173,7 @@ static class SandboxScenarios {
             var f = new ServerFixture(root, package);
             var p = f.Profiles[0];
             f.Select(0);
+            string legacyCore = Directory.CreateDirectory(Path.Combine(f.Source(0), "Core")).FullName;
             var launch = f.Prepare(0);
             string home = f.Workspace.RuntimeRoot(p);
             string data = Path.Combine(home, "服数据");
@@ -201,6 +202,20 @@ static class SandboxScenarios {
             e.Require("grouped/rotate-binary-only", next.GenerationId != launch.GenerationId &&
                 Generation(previous) == launch.GenerationId && !Directory.Exists(Path.Combine(previous, "服数据")) &&
                 File.ReadAllText(Path.Combine(data, "Data", "via-link.txt")) == "sentinel");
+            Directory.Delete(legacyCore, false);
+            File.WriteAllText(legacyCore, "preserve");
+            e.Require("grouped/reject-file-in-place-of-core", Helpers.Rejected(() => f.Prepare(0), out _) &&
+                File.ReadAllText(legacyCore) == "preserve");
+            File.Delete(legacyCore);
+            var fallback = Directory.CreateDirectory(Path.Combine(f.Workspace.Data, "persistent", p.Id, "Core")).FullName;
+            e.Require("grouped/reject-ambiguous-core", Helpers.Rejected(() => f.Prepare(0), out _) &&
+                !Directory.Exists(legacyCore));
+            Directory.Delete(fallback, false);
+            e.Require("grouped/restore-missing-core", f.Prepare(0).GenerationId == next.GenerationId &&
+                Directory.Exists(legacyCore) && !Directory.Exists(fallback) && Generation(previous) == launch.GenerationId);
+            File.WriteAllText(Path.Combine(legacyCore, "keep.txt"), "original");
+            e.Require("grouped/reuse-restored-core", f.Prepare(0).GenerationId == next.GenerationId &&
+                File.ReadAllText(Path.Combine(current, "Core", "keep.txt")) == "original");
             Directory.Delete(data, false);
             Directory.CreateDirectory(data);
             e.Require("grouped/reject-detached-data", Helpers.Rejected(() => f.Prepare(0), out _) &&
