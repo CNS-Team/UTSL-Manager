@@ -48,28 +48,31 @@ public sealed partial class MainWindow : Window {
         try {
             var reply = await client.Send(new("list")); if (!reply.Ok) throw new IOException(reply.Message);
             states = reply.Servers!; startupQueue = reply.StartupQueue; stopQueue = reply.StopQueue; HostStatus.Text = stopQueue?.Active == true ? "逐服保存停止中" : startupQueue?.Active == true ? "按顺序启动中" : "本地后台已连接"; HostDot.Fill = Brush.Parse("#77C7A4");
-            string next = string.Join('|', states.Select(s => $"{s.Profile.Id}:{s.Profile.Name}:{s.State}:{s.Identity?.Pid}")) + ":" + ServerSearch.Text;
+            string next = string.Join('|', states.Select(s => $"{s.Profile.Id}:{s.Profile.Name}:{s.State}:{s.Identity?.Pid}:{s.Identity?.StartedUtcTicks}"));
             if (signature != next) { signature = next; BuildServers(); }
             string newIds = string.Join('|', states.Select(s=>s.Profile.Id + ":" + s.Profile.Name));
             if (newIds != idsSignature) { idsSignature = newIds; BuildTargets(); }
             UpdateSelected();
             if (ServersPage.IsVisible) {
+                RefreshVisibleCards();
                 await RefreshWorldConsoles();
             }
-        } catch (Exception e) { HostStatus.Text = "后台连接中断"; HostDot.Fill = Brush.Parse("#DCB06B"); StatusText.Text = e.Message; }
+        } catch (Exception e) {
+            foreach (var card in serverCards.Values) card.InvalidateMetrics();
+            HostStatus.Text = "后台连接中断"; HostDot.Fill = Brush.Parse("#DCB06B"); StatusText.Text = e.Message;
+        }
         finally { refreshing = false; }
     }
     void BuildServers() {
         rebuilding = true;
         try {
-            var entries = states.Where(s => string.IsNullOrWhiteSpace(ServerSearch.Text) || s.Profile.Name.Contains(ServerSearch.Text, StringComparison.OrdinalIgnoreCase)).Select(s => {
-                var label = new StackPanel { Spacing = 5 };
-                label.Children.Add(new TextBlock { Text = s.Profile.Folder.Split('.')[0] + ". " + s.Profile.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-                label.Children.Add(new TextBlock { Text = StateName(s.State) + (s.Profile.Ports.Length > 0 ? "  ·  " + string.Join('/',s.Profile.Ports) : ""), FontSize = 10, Foreground = Brush.Parse(s.Identity != null ? "#8CCFB4" : "#8F93A2") });
-                return new ListBoxItem { Content = label, Tag = s.Profile.Id };
-            }).ToArray();
+            serverCards = states.ToDictionary(s => s.Profile.Id, s =>
+                serverCards.TryGetValue(s.Profile.Id, out var card) && card.Matches(s) ? card : new ServerCard(s));
+            var entries = states.Where(s => string.IsNullOrWhiteSpace(ServerSearch.Text)
+                || s.Profile.Name.Contains(ServerSearch.Text, StringComparison.OrdinalIgnoreCase))
+                .Select(s => serverCards[s.Profile.Id]).ToArray();
             ServerList.ItemsSource = entries;
-            selectedId ??= states.FirstOrDefault()?.Profile.Id;
+            if (Selected == null) selectedId = states.FirstOrDefault()?.Profile.Id;
             ServerList.SelectedItem = entries.FirstOrDefault(e => (string?)e.Tag == selectedId);
             ServerCount.Text = states.Length.ToString();
         } finally { rebuilding = false; }
@@ -109,6 +112,7 @@ public sealed partial class MainWindow : Window {
         StopButton.IsEnabled = RestartButton.IsEnabled = !busy && !queued && !stopping && owned;
         StopAllButton.IsEnabled = !busy && !confirmingStopAll && stopQueue?.Active != true && (startupQueue?.Active == true || states.Any(state => state.Identity != null && state.State != "EXTERNAL"));
         ProfileButton.IsEnabled = !busy && !queued && s != null;
+        UpdateProfileNav();
         ServerFolderButton.IsEnabled = s != null;
         foreach (var pane in consolePanes) { pane.Send.IsEnabled = pane.Input.IsEnabled = !busy && !stopping && owned && (pane.IsHost || (pane.World != null && s?.State == "RUNNING")); }
         ForceButton.IsVisible = s?.State == "STOP_TIMEOUT" && !busy && !queued;
@@ -150,9 +154,27 @@ public sealed partial class MainWindow : Window {
     }
     void ServerSelectionChanged(object? sender,SelectionChangedEventArgs e){if(rebuilding)return;selectedId=(ServerList.SelectedItem as ListBoxItem)?.Tag as string;worlds=[];activeWorld=0;ClearConsolePanes();UpdateSelected();}
     void ServerSearchChanged(object? sender,TextChangedEventArgs e){if(workspace!=null)BuildServers();}
-    void Page(int page){ServersPage.IsVisible=page==0;PluginsPage.IsVisible=page==1;MapsPage.IsVisible=page==2;ServersNav.Classes.Set("active",page==0);PluginsNav.Classes.Set("active",page==1);MapsNav.Classes.Set("active",page==2);}
+    void Page(int page){ServersPage.IsVisible=page==0;PluginsPage.IsVisible=page==1;MapsPage.IsVisible=page==2;ServersNav.Classes.Set("active",page==0);PluginsNav.Classes.Set("active",page==1);MapsNav.Classes.Set("active",page==2);UpdateProfileNav();}
     void ServersClick(object? s,RoutedEventArgs e)=>Page(0);
-    async void PluginsClick(object? s,RoutedEventArgs e){Page(1);await LoadPlugins();}
+    ServerState? CurrentServer => PluginsPage.IsVisible ? RuntimeTarget : Selected;
+    void UpdateProfileNav() {
+        var profile = CurrentServer?.Profile;
+        ProfileNav.IsEnabled = profile != null && !busy && startupQueue?.Active != true && stopQueue?.Active != true;
+        ToolTip.SetTip(ProfileNav, profile == null ? "请先选择服务器" : "配置 " + profile.Name);
+    }
+    async void MaintenanceClick(object? sender, RoutedEventArgs e) {
+        try { await ShowMaintenance(CurrentServer?.Profile); }
+        catch (Exception ex) { await Notice("维护功能不可用", ex.Message); }
+    }
+    async void PluginsClick(object? s, RoutedEventArgs e) {
+        if (ServersPage.IsVisible && !runtimeDirty && !libraryBusy && selectedId != null) {
+            rebuilding = true;
+            try { PluginTarget.SelectedItem = PluginTarget.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == selectedId); }
+            finally { rebuilding = false; }
+        }
+        Page(1);
+        await LoadPlugins();
+    }
     void MapsClick(object? s,RoutedEventArgs e){
         try{if(studio==null){studio=new StudioWorkspace(this,Path.Combine(workspace.App,"mapstudio"),workspace.Maps);MapsPage.Content=studio.View;}Page(2);}
         catch(Exception ex){StatusText.Text=ex.Message;}
@@ -229,19 +251,4 @@ public sealed partial class MainWindow : Window {
     Window Dialog(string title,Control content,double width=500)=>new(){Title=title,Content=content,Width=width,SizeToContent=SizeToContent.Height,CanResize=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,Icon=Icon,Background=Brush.Parse("#222329")};
     async Task<bool> Confirm(string title,string message){bool result=false;var panel=new StackPanel{Margin=new(25),Spacing=18};panel.Children.Add(new TextBlock{Text=message,TextWrapping=TextWrapping.Wrap});var buttons=new StackPanel{Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=9,HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right};var no=new Button{Content="取消"};var yes=new Button{Content="确认"};yes.Classes.Add("primary");buttons.Children.Add(no);buttons.Children.Add(yes);panel.Children.Add(buttons);var w=Dialog(title,panel,590);no.Click+=(_,_)=>w.Close();yes.Click+=(_,_)=>{result=true;w.Close();};await w.ShowDialog(this);return result;}
     async Task Notice(string title,string message){var panel=new StackPanel{Margin=new(25),Spacing=18};panel.Children.Add(new TextBlock{Text=message,TextWrapping=TextWrapping.Wrap});var close=new Button{Content="关闭",HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right};panel.Children.Add(close);var w=Dialog(title,panel,590);close.Click+=(_,_)=>w.Close();await w.ShowDialog(this);}
-    async void ProfileClick(object? s,RoutedEventArgs e){
-        if(Selected is not {} state)return;
-        var p=state.Profile;bool editable=state.Identity==null;
-        var panel=new StackPanel{Margin=new(24),Spacing=10};TextBox Field(string label,string value,bool multi=false){panel.Children.Add(new TextBlock{Text=label,Foreground=Brush.Parse("#A4A7B7"),FontSize=11});var box=new TextBox{Text=value,IsReadOnly=!editable,AcceptsReturn=multi,Height=multi?105:double.NaN};panel.Children.Add(box);return box;}
-        var name=Field("服务器名称",p.Name);var ports=Field("预检端口（不修改服务端配置）",string.Join(',',p.Ports));var arguments=Field("启动参数（每行一个参数）",string.Join('\n',p.Arguments),true);
-        var headless=new CheckBox{Content="世界控制台不另弹窗口",IsChecked=p.HeadlessWorlds,IsEnabled=editable};panel.Children.Add(headless);
-        var autoStart=new CheckBox{Content="管理后台启动时自动启动此服",IsChecked=p.AutoStart,IsEnabled=editable};panel.Children.Add(autoStart);
-        var stopWithoutWorldSave = new CheckBox { Content = "停止时不保存世界", IsChecked = p.StopWithoutWorldSave, IsEnabled = editable };
-        panel.Children.Add(stopWithoutWorldSave);
-        var directory=new TextBlock{Text=workspace.ServerDirectory(p),TextWrapping=TextWrapping.Wrap,FontSize=10,Foreground=Brush.Parse("#9A9EAE")};panel.Children.Add(directory);
-        var status=new TextBlock{Text=editable?"已停止":"运行中 · 只读",Foreground=Brush.Parse("#D7B27C")};panel.Children.Add(status);
-        var actions=new StackPanel{Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=8};var basic=new Button{Content="常用配置"};basic.Click+=async(_,_)=>await QuickSettings(p);actions.Children.Add(basic);var native=new Button{Content="高级 JSON…"};var cancel=new Button{Content="关闭"};var save=new Button{Content="保存启动配置",IsEnabled=editable};actions.Children.Add(native);actions.Children.Add(cancel);actions.Children.Add(save);panel.Children.Add(actions);var window=Dialog("启动设置",panel,700);
-        native.Click+=async(_,_)=>await EditNativeConfig(p);cancel.Click+=(_,_)=>window.Close();save.Click+=async(_,_)=>{try{int[] parsed=(ports.Text??"").Split([',','，',' '],StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();var updated=p with{Name=name.Text?.Trim()??p.Name,Ports=parsed,Arguments=(arguments.Text??"").Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(a=>a.TrimEnd('\r')).ToArray(),HeadlessWorlds=headless.IsChecked==true,AutoStart=autoStart.IsChecked==true,StopWithoutWorldSave=stopWithoutWorldSave.IsChecked==true};var r=await client.Send(new("save-profile",p.Id,Profile:updated));status.Text=r.Message;if(r.Ok){window.Close();await RefreshState();}}catch(Exception ex){status.Text=ex.Message;}};await window.ShowDialog(this);
-    }
-    async Task EditNativeConfig(ServerProfile p){var r=await client.Send(new("read-config",p.Id));if(!r.Ok){await Notice("原生配置",r.Message);return;}var panel=new Grid{RowDefinitions=new("Auto,*,Auto"),Margin=new(20),RowSpacing=12};panel.Children.Add(new TextBlock{Text="config/config.json",Foreground=Brush.Parse("#A8B0C8")});var text=new TextBox{Text=r.Message,AcceptsReturn=true,TextWrapping=TextWrapping.NoWrap,FontFamily=FontFamily.Parse("Cascadia Mono,Consolas"),IsReadOnly=states.First(x=>x.Profile.Id==p.Id).Identity!=null};Grid.SetRow(text,1);panel.Children.Add(text);var save=new Button{Content="备份并保存",IsEnabled=!text.IsReadOnly,HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right};Grid.SetRow(save,2);panel.Children.Add(save);var w=new Window{Title="原生配置",Width=860,Height=650,Content=panel,WindowStartupLocation=WindowStartupLocation.CenterOwner,Icon=Icon};save.Click+=async(_,_)=>{var response=await client.Send(new("save-config",p.Id,text.Text));if(response.Ok)w.Close();else await Notice("未保存",response.Message);};await w.ShowDialog(this);}
 }

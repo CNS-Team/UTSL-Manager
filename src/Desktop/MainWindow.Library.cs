@@ -58,7 +58,6 @@ public sealed partial class MainWindow {
             var version = new TextBlock { Text = row.Artifact.Version + (row.Archived ? " · 历史" : " · 当前"), Foreground = Brush.Parse("#B4C4F2"), FontSize = 11 };
             Grid.SetColumn(version, 1); title.Children.Add(version); info.Children.Add(title);
             info.Children.Add(new TextBlock { Text = row.Artifact.FileName + "  ·  " + BytesLabel(row.Artifact.Bytes), Foreground = Brush.Parse("#989CAB"), FontSize = 10, TextTrimming = TextTrimming.CharacterEllipsis });
-            info.Children.Add(new TextBlock { Text = "SHA256 " + row.Artifact.Sha256, Foreground = Brush.Parse("#8F94A5"), FontFamily = FontFamily.Parse("Cascadia Mono,Consolas"), FontSize = 10, TextTrimming = TextTrimming.CharacterEllipsis });
             if (!row.Available) info.Children.Add(new TextBlock { Text = "此精确版本不在总库中，请重新收录或取消勾选", Foreground = Brush.Parse("#E7AB98"), FontSize = 10 });
             var toggle = new CheckBox { Content = info, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new(3,4) };
             toggle.Bind(ToggleButton.IsCheckedProperty, new Binding(nameof(ArtifactChoice.Selected)) { Source = row, Mode = BindingMode.TwoWay });
@@ -120,8 +119,15 @@ public sealed partial class MainWindow {
             : startupQueue?.Active == true || stopQueue?.Active == true ? "启停队列运行中 · 配置只读"
             : runtimeDirty ? "已停止 · 有未保存的更改"
             : "已停止 · 已载入保存的配置";
-        RuntimeSelectionCount.Text = runtimeLoaded ? $"已选 {runtimePlugins.Count} 个插件" + (runtimeDirty ? " · 待保存" : RuntimeTarget?.Identity != null ? " · 运行配置只读" : " · 下次启动生效")
+        RuntimeSelectionCount.Text = runtimeLoaded ? $"已选 {runtimePlugins.Count} 个插件" + (runtimeDirty ? " · 待保存" : RuntimeTarget?.Identity != null ? " · 运行配置只读" : " · 已保存")
             + (SelectionConflicts ? " · 同名版本冲突，请重新勾选" : MissingSelectedArtifact ? " · 有版本未收录" : "") : "尚未载入插件选择";
+        SelectionHint.Text = !runtimeLoaded ? "" : RuntimeEnabled.IsChecked == true
+            ? "下次启动将使用已保存的选择。"
+            : "当前沿用原服插件。要使用所选插件，请展开下方高级维护，启用独立沙箱后保存。";
+        RuntimeDiagnostics.Text = target == null ? "请选择目标服务器" : string.Join("\n", new[] {
+            target.Error, target.RuntimeDirectory == null ? null : "运行目录  " + target.RuntimeDirectory,
+            target.RuntimeManifest == null ? null : "运行清单  " + target.RuntimeManifest
+        }.Where(line => !string.IsNullOrEmpty(line)));
         SaveRuntimeButton.Content = runtimeDirty ? "保存此服运行配置 · 未保存" : "保存此服运行配置";
         var engine = libraryEngines.FirstOrDefault(e => e.Revision == runtimeEngineRevision);
         EngineDescription.Text = runtimeEngineRevision == null ? "使用目标服原有核心"
@@ -203,7 +209,7 @@ public sealed partial class MainWindow {
             var reply = await LibraryRequest(new("runtime-selection", id));
             if (generation != targetGeneration || PluginTargetId != id) return;
             ApplyRuntimeSelection(reply.RuntimeSelection ?? throw new IOException("后台响应缺少 RuntimeSelection"));
-            LibraryMessage("已载入目标服配置；历史版本可读取回退，运行中的精确版本不会自动改变");
+            LibraryMessage("已载入目标服的插件选择。");
         } catch (Exception e) { if (generation == targetGeneration) LibraryMessage("配置载入失败：" + e.Message, true); }
         finally { if (generation == targetGeneration) { runtimeLoading = false; UpdateLibraryControls(); } }
     }
@@ -242,6 +248,7 @@ public sealed partial class MainWindow {
     }
     async void PluginTargetChanged(object? sender, SelectionChangedEventArgs e) {
         if (workspace == null || rebuilding || libraryBusy) return;
+        UpdateProfileNav();
         await LoadRuntimeTarget();
     }
     void LibrarySearchChanged(object? sender, TextChangedEventArgs e) { if (libraryInitialized) FilterArtifacts(); }
@@ -314,16 +321,18 @@ public sealed partial class MainWindow {
             var selection = new RuntimeSelection(RuntimeEnabled.IsChecked == true, runtimePlugins.Values.ToArray()) { EngineRevision = runtimeEngineRevision };
             var reply = await Task.Run(async () => await LibraryRequest(new("runtime-selection-save", id, Json.Encode(selection))));
             if (generation != targetGeneration) return;
+            if (id != null) serverCards.GetValueOrDefault(id)?.InvalidateMetrics();
             ApplyRuntimeSelection(reply.RuntimeSelection ?? selection); LibraryMessage(reply.Message);
         } catch (Exception ex) { LibraryMessage("保存失败：" + ex.Message, true); }
         finally { EndLibraryOperation(); }
     }
     async void ImportCurrentPluginsClick(object? sender, RoutedEventArgs e) {
         string? id = PluginTargetId;
-        if (!RuntimeWritable || !await Confirm("收录原服插件", $"{RuntimeTarget?.Profile.Name}\n将原服插件收录到总库，并用其精确版本初始化此服选择。此操作将保存选择并保持沙箱关闭。")) return;
+        if (id == null || !RuntimeWritable || !await Confirm("收录原服插件", $"{RuntimeTarget?.Profile.Name}\n将原服插件收录到总库，并用其精确版本初始化此服选择。此操作将保存选择并保持沙箱关闭。")) return;
         if (PluginTargetId != id || !await BeginLibraryOperation("收录原服插件并初始化版本选择…", true)) return;
         try {
             var reply = await LibraryRequest(new("runtime-import-current", id), 600_000);
+            serverCards.GetValueOrDefault(id)?.InvalidateMetrics();
             libraryArtifacts = reply.Artifacts ?? throw new IOException("导入响应缺少 Artifacts");
             ApplyLibraryState((await LibraryRequest(new("shared-library-state"))).Library ?? throw new IOException("后台缺少库状态"));
             ApplyRuntimeSelection(reply.RuntimeSelection ?? throw new IOException("导入响应缺少 RuntimeSelection"));
