@@ -29,6 +29,19 @@ public sealed partial class MainWindow {
         bool Before(Visual left,Visual right)=>Box(left) is {} l && Box(right) is {} r && l.Right<=r.Left+1;
         bool Centered(Visual child,Visual parent,bool horizontal=true)=>Box(child) is {} c && Box(parent) is {} p && (!horizontal || Math.Abs(c.Center.X-p.Center.X)<=1.5) && Math.Abs(c.Center.Y-p.Center.Y)<=1.5;
         Visual? ButtonContent(Button button)=>button.Content as Visual ?? button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault();
+        bool VisibleRoster(params ServerState[] expected) {
+            if(ServerList.ItemCount!=expected.Length)return false;
+            double bottom=0;
+            for(int i=0;i<expected.Length;i++) {
+                var profile=expected[i].Profile;
+                if(ServerList.ContainerFromIndex(i) is not ServerCard card || !Equals(card.Tag,profile.Id)
+                    || !card.IsEffectivelyVisible || !Inside(card,ServerList) || Box(card) is not {} bounds || bounds.Top<bottom)return false;
+                bottom=bounds.Bottom;
+                var title=card.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t=>t.Text?.EndsWith(profile.Name,StringComparison.Ordinal)==true);
+                if(title==null || !title.IsEffectivelyVisible || !Inside(title,card))return false;
+            }
+            return true;
+        }
         void CheckToolbar(string prefix) {
             var buttons=new[]{StartButton,StopButton,RestartButton,StartAllButton,StopAllButton,ProfileButton,ServerFolderButton};
             Check(prefix+"-toolbar-buttons-inside-header",buttons.All(button=>Inside(button,ServerHeader)) && Inside(ServerToolbar,ServerHeader));
@@ -126,6 +139,15 @@ public sealed partial class MainWindow {
                 string second=states[1].Profile.Id;StartAllButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if(!await WaitUntil(()=>states.All(state=>state.State=="RUNNING") && startupQueue?.Active!=true && !busy))throw new IOException("全部启动按钮未使第二个 fixture 就绪");
                 Check("actual-start-all-button-starts-second-conpty-instance",states.Single(state=>state.Profile.Id==second).Identity!=null);
+                Check("sidebar-both-rendered-after-start",await WaitUntil(()=>VisibleRoster(states),1500));
+                ServerList.SelectedIndex=1;
+                Check("sidebar-select-second",Selected?.Profile.Id==second && SelectedTitle.Text==states[1].Profile.Name);
+                ServerSearch.Text="流光城";
+                Check("sidebar-filter-second",await WaitUntil(()=>VisibleRoster(states[1]),1500));
+                ServerSearch.Text="";
+                Check("sidebar-reset-retains-second",await WaitUntil(()=>VisibleRoster(states) && ServerList.SelectedIndex==1 && Selected?.Profile.Id==second,1500));
+                ServerList.SelectedIndex=0;
+                Check("sidebar-select-first",await WaitUntil(()=>VisibleRoster(states) && Selected?.Profile.Id==states[0].Profile.Id && SelectedTitle.Text==states[0].Profile.Name,1500));
                 await client.Send(new("send",selectedId,"colors\r"));await client.Send(new("send",second,"colors\r"));
                 var beforeHostBatch=appliedBatch;activeWorld=-1;ClearConsolePanes();await RefreshWorldConsoles();
                 Check("host-console-frame-arrives",await WaitUntil(()=>FreshBatch(beforeHostBatch) && consolePanes[0].IsHost && consolePanes[0].World==null && PrimaryTerminal.Session?.PlainText().Contains("RED")==true));
@@ -206,6 +228,7 @@ public sealed partial class MainWindow {
                 fixtureStopped=await WaitUntil(()=>stopQueue?.Active!=true && startupQueue?.Active!=true && states.All(state=>state.Identity==null),90_000);
                 Check("stop-all-real-fixtures-exited",fixtureStopped);
                 Check("stop-all-completion-unlocks-start",fixtureStopped && StartButton.IsEnabled && StartAllButton.IsEnabled && !StopAllButton.IsEnabled);
+                Check("sidebar-both-rendered-after-stop",await WaitUntil(()=>VisibleRoster(states),1500));
                 await Snap("08-stop-all-completed");
             }
             Width=1510;Height=1000;await Task.Delay(100);

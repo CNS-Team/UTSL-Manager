@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>WinExe</OutputType><AssemblyName>UTSL-Manager</AssemblyName><Title>UTSL-Manager</Title><Product>UTSL-Manager</Product><Description>UTSL-Manager 多服务器管理器</Description><Version>0.3.1</Version><ApplicationIcon>../../assets/branding/UTSL-Manager.ico</ApplicationIcon></PropertyGroup>
+  <PropertyGroup><OutputType>WinExe</OutputType><AssemblyName>UTSL-Manager</AssemblyName><Title>UTSL-Manager</Title><Product>UTSL-Manager</Product><Description>UTSL-Manager 多服务器管理器</Description><Version>0.3.2</Version><ApplicationIcon>../../assets/branding/UTSL-Manager.ico</ApplicationIcon></PropertyGroup>
   <ItemGroup><PackageReference Include="Avalonia" Version="12.1.2"/><PackageReference Include="Avalonia.Desktop" Version="12.1.2"/><PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2"/><PackageReference Include="Lucide.Avalonia" Version="0.2.27"/></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" Condition="'$(FrozenRuntimeDirectory)' == ''"/>

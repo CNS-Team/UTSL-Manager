@@ -66,15 +66,28 @@ public sealed partial class MainWindow : Window {
     void BuildServers() {
         rebuilding = true;
         try {
-            serverCards = states.ToDictionary(s => s.Profile.Id, s =>
+            // Keep only visible cards: a filtered-out ListBoxItem cannot be safely
+            // reused after Avalonia has detached its template.
+            var visible = states.Where(s => string.IsNullOrWhiteSpace(ServerSearch.Text)
+                || s.Profile.Name.Contains(ServerSearch.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
+            serverCards = visible.ToDictionary(s => s.Profile.Id, s =>
                 serverCards.TryGetValue(s.Profile.Id, out var card) && card.Matches(s) ? card : new ServerCard(s));
-            var entries = states.Where(s => string.IsNullOrWhiteSpace(ServerSearch.Text)
-                || s.Profile.Name.Contains(ServerSearch.Text, StringComparison.OrdinalIgnoreCase))
-                .Select(s => serverCards[s.Profile.Id]).ToArray();
-            ServerList.ItemsSource = entries;
+            var entries = visible.Select(s => serverCards[s.Profile.Id]).ToArray();
+            // ServerCard is its own ListBoxItem. Resetting ItemsSource while reusing
+            // attached cards can detach the unchanged row from Avalonia's visual tree.
+            var items = ServerList.Items;
+            var keep = entries.ToHashSet();
+            for (int i = items.Count - 1; i >= 0; i--)
+                if (items[i] is not ServerCard current || !keep.Contains(current)) items.RemoveAt(i);
+            for (int i = 0; i < entries.Length; i++) {
+                var entry = entries[i];
+                if (i < items.Count && ReferenceEquals(items[i], entry)) continue;
+                if (i < items.Count) items.Remove(entry);
+                items.Insert(i, entry);
+            }
             if (Selected == null) selectedId = states.FirstOrDefault()?.Profile.Id;
             ServerList.SelectedItem = entries.FirstOrDefault(e => (string?)e.Tag == selectedId);
-            ServerCount.Text = states.Length.ToString();
+            ServerCount.Text = entries.Length == states.Length ? states.Length.ToString() : $"{entries.Length} / {states.Length}";
         } finally { rebuilding = false; }
     }
     void BuildTargets() {
