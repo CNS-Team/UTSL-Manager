@@ -131,25 +131,41 @@ public sealed partial class SharedRuntime {
         AssertSandboxStopped(profile, source);
         CreateDirectory(slots);
         string staging = Safe(slots, "grouping");
-        if (!CreateExclusiveDirectory(staging, IntPtr.Zero))
-            throw new IOException("BLOCKED_SANDBOX_GROUP_PENDING");
-        string stagedData = Path.Combine(staging, Workspace.DataFolder);
-        string stagedRuntime = Safe(staging, Workspace.RuntimeFolder);
-        bool moved = false;
+        // Never rename a parent containing the just-moved executable directory.
+        // Windows Server can deny that second rename even after a clean shutdown.
+        bool relocating = state.Current != null;
+        if (relocating) Directory.Move(home, staging);
+        bool created = false;
         try {
-            CreateJunction(stagedData, source);
-            if (state.Current != null) {
-                Directory.Move(home, stagedRuntime);
-                moved = true;
+            if (!CreateExclusiveDirectory(home, IntPtr.Zero))
+                throw new IOException("BLOCKED_SANDBOX_GROUP_PENDING",
+                    new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+            created = true;
+            CreateJunction(data, source);
+            if (relocating) {
+                for (int attempt = 0; ; attempt++) {
+                    try { Directory.Move(staging, current); break; }
+                    catch (IOException ex) when (attempt < 4 && (ex.HResult & 0xffff) is 5 or 32 &&
+                        Directory.Exists(staging) && !Directory.Exists(current)) {
+                        Thread.Sleep(150 * (attempt + 1));
+                        NoLinks(home); NoLinks(staging);
+                        if (!SamePath(ReadJunction(data), source))
+                            throw new IOException("BLOCKED_SANDBOX_GROUP_LAYOUT", ex);
+                    }
+                }
             }
-            Directory.Move(staging, home);
-        } catch {
-            if (moved) Directory.Move(stagedRuntime, home);
-            // Never recurse through a data junction. Preserve an unexpected
-            // staging tree for inspection rather than adopting or clearing it.
-            if (Directory.Exists(stagedData) && SamePath(ReadJunction(stagedData), source))
-                Directory.Delete(stagedData, false);
-            Directory.Delete(staging, false);
+        } catch (Exception error) {
+            try {
+                if (created) {
+                    NoLinks(home);
+                    if (Directory.Exists(data) && SamePath(ReadJunction(data), source))
+                        Directory.Delete(data, false);
+                    Directory.Delete(home, false);
+                }
+                if (relocating) Directory.Move(staging, home);
+            } catch (Exception rollback) {
+                error.Data["SandboxRollbackError"] = rollback.ToString();
+            }
             throw;
         }
         return current;
