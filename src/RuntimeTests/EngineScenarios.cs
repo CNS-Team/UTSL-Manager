@@ -43,6 +43,37 @@ static class EngineScenarios {
             return Task.CompletedTask;
         });
 
+        await e.Scenario("engine/rotate-while-peer-uses-shared-library", () => {
+            var f = new ServerFixture(Path.Combine(output, "engine-rotate-shared"), package);
+            AddDependencies(f.Source(0), v1);
+            const string native = "lib/Fixture.Native.dll";
+            File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), Path.Combine(f.Source(0), native));
+            var revision = new EngineLibrary(f.Workspace).Import(f.Profiles[0]);
+            foreach (var profile in f.Profiles) {
+                f.Runtime.SaveSelection(profile, new(true, [], revision.Revision));
+                f.Runtime.EnableNamedSandboxes(profile);
+            }
+            var peer = f.Prepare(1);
+            var oldest = f.Prepare(0);
+            var file = Path.Combine(peer.Directory, native);
+            string digest = Hashes.FileSha(file);
+            e.Require("engine/fixture-native-shared-by-file-id",
+                NativeFiles.Id(file).SameFile(NativeFiles.Id(Path.Combine(oldest.Directory, native))));
+            var handle = System.Runtime.InteropServices.NativeLibrary.Load(file);
+            try {
+                var second = f.Prepare(0);
+                var third = f.Prepare(0);
+                string previous = Path.Combine(f.Workspace.Sandboxes, ".manager-slots", f.Profiles[0].Id, "previous");
+                var prior = Json.Decode<RuntimeManifest>(File.ReadAllText(Path.Combine(previous, "runtime-manifest.json")));
+                e.Check("engine/rotated-while-peer-mapped", prior.GenerationId == second.GenerationId
+                    && third.GenerationId != prior.GenerationId && Directory.Exists(third.Directory));
+                e.Check("engine/peer-and-source-still-valid", Hashes.FileSha(file) == digest
+                    && Hashes.FileSha(Path.Combine(revision.Directory, native)) == digest
+                    && System.Runtime.InteropServices.NativeLibrary.GetExport(handle, "GetFileVersionInfoW") != IntPtr.Zero);
+            } finally { System.Runtime.InteropServices.NativeLibrary.Free(handle); }
+            return Task.CompletedTask;
+        });
+
         await e.Scenario("engine/revisions", async () => {
             var f = new ServerFixture(Path.Combine(output, "engine-revisions"), package);
             AddDependencies(f.Source(0), v1); AddDependencies(f.Source(1), v1);

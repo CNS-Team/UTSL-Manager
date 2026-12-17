@@ -13,7 +13,7 @@ public sealed class Workspace {
     public string Worlds => Path.Combine(Servers, "World");
     public bool SharedWorlds => File.Exists(Path.Combine(Data, "shared-worlds.json"));
     public string RuntimeRoot(ServerProfile profile) => Under(Sandboxes, profile.Folder);
-    public string Library => Path.Combine(Dependencies, "Plugins");
+    public string Library => Path.Combine(Root, "Plugins");
     internal string LibraryRoot => Compact ? Dependencies : Data;
     public string Data => Path.Combine(Settings, "Data");
     public static string DataDirectory(string root) => Directory.Exists(Path.Combine(root, "依赖"))
@@ -34,6 +34,7 @@ public sealed class Workspace {
         foreach (var path in new[] { Root, Servers, Library, Data, Backups, Maps }) {
             EnsureNoLinks(path); Directory.CreateDirectory(path);
         }
+        if (Compact) SharedRuntime.MigratePluginDirectory(this);
     }
     public static void EnsureNoLinks(string path) {
         for (string? current = Path.GetFullPath(path); !string.IsNullOrEmpty(current); current = Directory.GetParent(current)?.FullName)

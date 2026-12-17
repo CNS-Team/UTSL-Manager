@@ -59,13 +59,54 @@ public sealed partial class SharedRuntime {
     sealed record VerifiedProviderCombination(string CodeFingerprint, VerifiedProvider[] Providers);
     const string PigeonGameNoSaveOwner = "719260782145BBDAB5592F2465CF1D22F94A0CECB0DD546B2D6C66C2892D45F8";
     const string CustomPlayerSqliteOwner = "F82B048BC4BE4352D1F7B8AE31527D296899D908581E00D50426E6A9A1260203";
+    const string LoggedInTitleOwner = "FD3ABC370B1D5FEEE058FA655D8AC8DDDE20176A68CC6E883806244DF6728126";
+    const string DualTitleMySqlOwner = "D5E652B71A6313CDB6111C2F27B7DECB4E8E06341C4CEF67393D9B0F5BAFC1D2";
     const string PigeonGameCustomPlayerMySqlOwner = "8EC91C0E86D2F86CA27200D5C8D84666FEC0E8C442BC1C0D5B0544825E2CE9E8";
     // Each complete code/owner/support tuple is verified through the actual
     // ModuleAssemblyLoader in an independent process. Never cross-pair a provider
     // revision with a different engine unless that exact tuple was independently
     // verified. Unknown code, owner and support combinations remain rejected.
     const string PigeonGame1462Owner = "8B52A0A30782A8C7E7D062ACFC4D0CFBEEA66693B1CEA84B15EF3F2BAA806949";
+    const string NativePasswordPromptOwner = "9CE2A726E03BA5C333F5142B8FDA54D5B660A4845DD47A61102EF10143B77403";
+    const string WorldRefreshOwner = "6883E78784A218742FF209CDD8595BD8DC98D411C8CD783318F5C5C852DB7A14";
+    const string VerifiedAdmissionOwner = "4CC867E5C70684E7BBAC8CE22A36BE57AF2FD2A7CE1F17D7A4FF79D630D0D8CB";
+    const string CityLoginOwner = "B9EA9EDFF73D9CE46A58514A4A029AC46FDF81F3C24ADEAA419C66A8435DECF3";
     static readonly VerifiedProviderCombination[] VerifiedProviderCombinations = [
+        // r89: opt-in permissions for authenticated players.
+        new("DA5AD21DC2DE58F8FF550FB479B9BFEEAF19BFE83567BE005AC80E13D8FBB1A3", [
+            new("TShockAPI", NativePasswordPromptOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", LoggedInTitleOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
+        // r88: verified dual-server titles and MySQL provider.
+        new("DA5AD21DC2DE58F8FF550FB479B9BFEEAF19BFE83567BE005AC80E13D8FBB1A3", [
+            new("TShockAPI", NativePasswordPromptOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", DualTitleMySqlOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
+        // r86: preserve the native saved-password retry key.
+        new("DA5AD21DC2DE58F8FF550FB479B9BFEEAF19BFE83567BE005AC80E13D8FBB1A3", [
+            new("TShockAPI", NativePasswordPromptOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", PigeonGameCustomPlayerMySqlOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
+        // r85: UTSL login, transfer and world refresh.
+        new("DA5AD21DC2DE58F8FF550FB479B9BFEEAF19BFE83567BE005AC80E13D8FBB1A3", [
+            new("TShockAPI", WorldRefreshOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", PigeonGameCustomPlayerMySqlOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
+        // r77: verified city and survival admission.
+        new("DA5AD21DC2DE58F8FF550FB479B9BFEEAF19BFE83567BE005AC80E13D8FBB1A3", [
+            new("TShockAPI", VerifiedAdmissionOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", PigeonGameCustomPlayerMySqlOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
+        // r74: synchronize after spawn and normalize TileData scratch member signatures.
+        new("DA5AD21DC2DE58F8FF550FB479B9BFEEAF19BFE83567BE005AC80E13D8FBB1A3", [
+            new("TShockAPI", CityLoginOwner, "6DB985515CD2B8E5E98E751AE4655643F1CF401FC9DA2B18BB698C7963A2513A"),
+            new("CustomPlayer", PigeonGameCustomPlayerMySqlOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
+        // r70: three-world round trip, login gate and MySQL CustomPlayer.
+        new("904C127019E3B7ED98AE78D05B6716431FE75BF6572EBEFB4DBEC9C3207845D4", [
+            new("TShockAPI", CityLoginOwner, "6DB985515CD2B8E5E98E751AE4655643F1CF401FC9DA2B18BB698C7963A2513A"),
+            new("CustomPlayer", PigeonGameCustomPlayerMySqlOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
         // Terraria 1.4.6.2, run101. Both modules loaded together in the r40 three-world host.
         new("2B0FBC4F6F9B1DE197AA2928BAEBE31FBC45DFB63BE174047F29BB91CF0E4DAE", [
             new("TShockAPI", PigeonGame1462Owner, "6DB985515CD2B8E5E98E751AE4655643F1CF401FC9DA2B18BB698C7963A2513A"),

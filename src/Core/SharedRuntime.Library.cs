@@ -28,6 +28,41 @@ public sealed partial class SharedRuntime {
         }
     }
     IDisposable LockPluginLibrary() => new LibraryLease(workspace.LibraryRoot);
+    internal static void MigratePluginDirectory(Workspace workspace) {
+        string legacy = Path.Combine(workspace.Dependencies, "Plugins");
+        if (File.Exists(legacy)) throw new IOException("旧插件目录被文件占用：" + legacy);
+        if (!Directory.Exists(legacy)) return;
+        using var lease = new LibraryLease(workspace.LibraryRoot);
+        Workspace.EnsureNoLinks(legacy);
+        if (!Directory.Exists(legacy)) return;
+
+        // Validate the entire merge before moving anything. Interrupted moves can be resumed.
+        var directories = new List<(string Source, string Target)>();
+        var files = new List<(string Source, string Target)>();
+        void Inspect(string source, string target) {
+            directories.Add((source, target));
+            foreach (var entry in Directory.EnumerateFileSystemEntries(source)) {
+                Workspace.EnsureNoLinks(entry);
+                string destination = Workspace.Under(target, Path.GetFileName(entry));
+                if (Directory.Exists(entry)) {
+                    if (File.Exists(destination)) throw new IOException("插件目录被文件占用：" + destination);
+                    Inspect(entry, destination);
+                } else {
+                    if (Directory.Exists(destination) || (File.Exists(destination) && Hashes.FileSha(entry) != Hashes.FileSha(destination)))
+                        throw new IOException($"插件迁移冲突，请核对两个版本：{entry} 和 {destination}");
+                    files.Add((entry, destination));
+                }
+            }
+        }
+        Inspect(legacy, workspace.Library);
+        foreach (var directory in directories) Directory.CreateDirectory(directory.Target);
+        foreach (var (source, target) in files) {
+            if (!File.Exists(target)) File.Move(source, target);
+            else if (Hashes.FileSha(source) == Hashes.FileSha(target)) File.Delete(source);
+            else throw new IOException("迁移期间插件发生变化：" + target);
+        }
+        for (int i = directories.Count - 1; i >= 0; i--) Directory.Delete(directories[i].Source);
+    }
     string LibraryIndex => Safe(CreateDirectory(Safe(workspace.LibraryRoot, "Library")), "plugin-library.json");
     string LibraryPending => Safe(CreateDirectory(Safe(workspace.LibraryRoot, "Library")), "plugin-library.pending.json");
     string LibraryImportPending => Safe(CreateDirectory(Safe(workspace.LibraryRoot, "Library")), "plugin-library.import.json");

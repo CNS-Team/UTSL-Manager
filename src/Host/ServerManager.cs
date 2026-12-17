@@ -12,6 +12,9 @@ sealed class ServerManager(Workspace workspace) {
         public readonly Queue<LogChunk> Chunks = new();
         public readonly object Sync = new();
         public readonly object FileSync = new();
+        public readonly Queue<string> DeferredLog = new();
+        public int DeferredChars;
+        public long DroppedChars;
         public long Sequence;
         public int Characters;
         public string? Error;
@@ -585,12 +588,33 @@ sealed class ServerManager(Workspace workspace) {
             s.Chunks.Enqueue(new(++s.Sequence, text)); s.Characters += text.Length;
             while (s.Characters > 1_000_000 && s.Chunks.Count > 1) s.Characters -= s.Chunks.Dequeue().Text.Length;
         }
-        // The terminal drain is the writer; its exit marker follows await drain.
-        // File.AppendAllText flushes and closes each chunk, outside the IPC read lock.
+        // Disk errors must not escape into ConPty.Drain: an unread console can
+        // block Windows console calls and eventually the game process itself.
         lock (s.FileSync) {
-            string path = Path.Combine(workspace.Data, "logs", id + ".ansi.log"); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (File.Exists(path) && new FileInfo(path).Length > 20_000_000) File.Move(path, path + ".1", true);
-            File.AppendAllText(path, text);
+            try {
+                string path = Path.Combine(workspace.Data, "logs", id + ".ansi.log");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (File.Exists(path) && new FileInfo(path).Length > 20_000_000)
+                    File.Move(path, path + ".1", true);
+                using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete))
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(false))) {
+                    if (s.DroppedChars > 0)
+                        writer.WriteLine($"\r\n[manager] 日志写入中断，已跳过 {s.DroppedChars} 个字符");
+                    foreach (string chunk in s.DeferredLog) writer.Write(chunk);
+                    writer.Write(text);
+                }
+                s.DeferredLog.Clear();
+                s.DeferredChars = 0;
+                s.DroppedChars = 0;
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                s.DeferredLog.Enqueue(text);
+                s.DeferredChars += text.Length;
+                while (s.DeferredChars > 262_144) {
+                    int length = s.DeferredLog.Dequeue().Length;
+                    s.DeferredChars -= length;
+                    s.DroppedChars += length;
+                }
+            }
         }
     }
 }

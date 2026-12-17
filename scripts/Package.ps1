@@ -16,7 +16,7 @@ if($LASTEXITCODE -ne 0){throw 'Map generator build failed'}
 & dotnet build (Join-Path $map 'src/NativeWorker/NativeWorker.csproj') -c Release -o (Join-Path $root 'out/map-worker') --nologo
 if($LASTEXITCODE -ne 0){throw 'Map worker build failed'}
 New-Item -ItemType Directory -Path $destination|Out-Null
-foreach($folder in @('依赖/Core/Engines','依赖/Plugins','服务器配置/Server/World','服务器配置/Backups','服务器配置/Data','启动沙箱')){New-Item -ItemType Directory -Path (Join-Path $destination $folder) -Force|Out-Null}
+foreach($folder in @('依赖/Core/Engines','Plugins','服务器配置/Server/World','服务器配置/Backups','服务器配置/Data','启动沙箱')){New-Item -ItemType Directory -Path (Join-Path $destination $folder) -Force|Out-Null}
 foreach($folder in @('manager','host','mapstudio/app','mapstudio/worker','mapstudio/engine','mapstudio/lib/TEdit','licenses')){New-Item -ItemType Directory -Path (Join-Path $app $folder) -Force|Out-Null}
 foreach($pair in @(@('out/manager','manager'),@('out/host','host'),@('out/map-app','mapstudio/app'),@('out/map-worker','mapstudio/worker'))){Get-ChildItem -LiteralPath (Join-Path $root $pair[0])|Copy-Item -Destination (Join-Path $app $pair[1]) -Recurse}
 $lock=Get-Content (Join-Path $map 'dependency-manifest.json') -Raw|ConvertFrom-Json

@@ -18,15 +18,17 @@ static class ProviderProbe {
             .ToDictionary(path => Path.GetRelativePath(plugins, path).Replace('\\', '/'), Sha, StringComparer.OrdinalIgnoreCase);
         var before = Snapshot();
         try {
-            var resolver = new AssemblyDependencyResolver(Path.Combine(core, "UnifierTSL.dll"));
+            string coreAssembly = Path.Combine(core, "lib", "UnifierTSL.dll");
+            if (!File.Exists(coreAssembly)) coreAssembly = Path.Combine(core, "UnifierTSL.dll");
+            var resolver = new AssemblyDependencyResolver(coreAssembly);
             AssemblyLoadContext.Default.Resolving += (_, name) => {
                 string? path = resolver.ResolveAssemblyToPath(name);
-                path ??= new[] { core, Path.Combine(core, "Core/bin"), Path.Combine(core, "Core/app"), Path.Combine(core, "Core/lib") }
+                path ??= new[] { Path.GetDirectoryName(coreAssembly)!, core, Path.Combine(core, "Core/bin"), Path.Combine(core, "Core/app"), Path.Combine(core, "Core/lib") }
                     .Select(directory => Path.Combine(directory, name.Name + ".dll")).FirstOrDefault(File.Exists);
                 return path is null ? null : AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
             };
-            var engine = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(core, "UnifierTSL.dll"));
-            Check("provider/actual-core-loaded-from-generation", engine.Location == Path.Combine(core, "UnifierTSL.dll"),
+            var engine = AssemblyLoadContext.Default.LoadFromAssemblyPath(coreAssembly);
+            Check("provider/actual-core-loaded-from-generation", engine.Location == coreAssembly,
                 new { engine.Location, sha256 = Sha(engine.Location) });
             var type = engine.GetType("UnifierTSL.Module.ModuleAssemblyLoader", true)!;
             var mode = engine.GetType("UnifierTSL.Module.ModuleSearchMode", true)!;

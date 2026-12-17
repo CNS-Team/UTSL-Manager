@@ -1,5 +1,9 @@
 using System.Diagnostics;
 using Pigeon.Manager;
+if (args is ["--plugin-layout"]) {
+    PluginLayoutTests.Run();
+    return 0;
+}
 if (args.Length is not (3 or 4)) throw new ArgumentException("tests <new-evidence-dir> <host-exe> <probe-output-dir> [ui-exe]");
 string output = Path.GetFullPath(args[0]);
 if (Directory.Exists(output)) throw new IOException("拒绝覆盖旧证据");
@@ -9,6 +13,7 @@ var results = new List<object>(); int passed = 0, failed = 0;
 void Check(string name, bool ok) { results.Add(new { name, pass = ok }); if (ok) passed++; else failed++; Console.WriteLine((ok ? "PASS " : "FAIL ") + name); }
 bool Reject(Action action) { try { action(); return false; } catch { return true; } }
 Check("root-layout", new[] { workspace.Library, workspace.Servers, workspace.Worlds, workspace.Backups, workspace.Data }.All(Directory.Exists));
+PluginLayoutTests.Run();
 Check("path-traversal-rejected", Reject(() => Workspace.Under(workspace.Servers, "../escape")));
 Check("absolute-path-rejected", Reject(() => Workspace.Under(workspace.Servers, output)));
 Check("new-roster-empty-no-example-production", workspace.Load().Count == 0);

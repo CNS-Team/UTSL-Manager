@@ -32,6 +32,8 @@ public static class CompactMigration {
             if (profiles.Count != 1 || Directory.Exists(Path.Combine(release, "服务器配置")))
                 throw new IOException("独立更新包需要匹配单个服务器配置。");
             CopyTree(Workspace.Under(release, "依赖"), copy.Dependencies);
+            CopyTree(Workspace.Under(release, "Plugins"), copy.Library);
+            SharedRuntime.MigratePluginDirectory(copy);
             File.Copy(Workspace.Under(release, "UTSl-Manager.exe"), Workspace.Under(staging, "UTSl-Manager.exe"));
         }
         CopyTree(source.Data, copy.Data, ["host.lock", "manager-deployment.lock", "runtime-slots", "runtime-runs", "runs", "Library"]);

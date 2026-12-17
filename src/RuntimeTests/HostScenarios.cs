@@ -77,6 +77,31 @@ static class HostScenarios {
             var state = await Helpers.QueueIdle(client);
             e.Require("host/two-sandboxes-running", state.Servers?.Length == 2 && state.Servers.All(s => s.State == "RUNNING" && s.Identity?.IsCurrent() == true), state);
             var a = state.Servers![0]; var b = state.Servers[1];
+            // An external reader may temporarily deny writes. The PTY must keep
+            // draining and the disk writer must recover without restarting A or B.
+            string transcript = Path.Combine(f.Workspace.Data, "logs", a.Profile.Id + ".ansi.log");
+            using (var reader = new FileStream(transcript, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read)) {
+                foreach (string token in new[] { "locked-one", "locked-two" }) {
+                    e.Require("host/input-while-log-locked-" + token, (await client.Send(new("send", a.Profile.Id, token + "\r", Identity: a.Identity))).Ok);
+                    bool echoed = false;
+                    for (int n = 0; n < 50 && !echoed; n++) {
+                        await Task.Delay(40);
+                        var read = await client.Send(new("read", a.Profile.Id));
+                        echoed = string.Concat(read.Log!.Chunks.Select(c => c.Text)).Contains("RUNTIME_ECHO A " + token);
+                    }
+                    e.Check("host/output-while-log-locked-" + token, echoed);
+                }
+            }
+            await client.Send(new("send", a.Profile.Id, "after-lock\r", Identity: a.Identity));
+            bool recovered = false;
+            for (int n = 0; n < 50 && !recovered; n++) {
+                await Task.Delay(40);
+                using var shared = new FileStream(transcript, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var sr = new StreamReader(shared);
+                var written = sr.ReadToEnd();
+                recovered = written.Contains("locked-one") && written.Contains("locked-two") && written.Contains("after-lock");
+            }
+            e.Check("host/transcript-catches-up-after-file-released", recovered && a.Identity!.IsCurrent() && b.Identity!.IsCurrent());
             foreach (var server in state.Servers) {
                 e.Check("host/correct-generation-exe-" + server.Profile.Id,
                     Helpers.SamePath(server.Identity!.Executable, Path.Combine(server.RuntimeDirectory!, server.Profile.Executable))

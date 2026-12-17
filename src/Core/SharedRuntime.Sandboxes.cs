@@ -140,10 +140,36 @@ public sealed partial class SharedRuntime {
             if ((bytes is not null && stream.Length != bytes) || Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)) != sha)
                 throw new IOException("BLOCKED_SANDBOX_FILE_SHA_OR_LENGTH: " + path);
         }
+        public readonly HashSet<string> SharedFiles = new(StringComparer.OrdinalIgnoreCase);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct FileStandardInfo {
+            public long AllocationSize, EndOfFile;
+            public uint NumberOfLinks;
+            public byte DeletePending, Directory;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass, out FileStandardInfo info, int size);
+
+        static bool UnlinkSharedImage(SafeFileHandle handle) {
+            const int standardInfo = 1, dispositionEx = 21;
+            const int delete = 1, posixSemantics = 2;
+            if (!GetFileInformationByHandleEx(handle, standardInfo, out var info, Marshal.SizeOf<FileStandardInfo>())
+                || info.Directory != 0 || info.DeletePending != 0 || info.NumberOfLinks < 2) return false;
+            int flags = delete | posixSemantics;
+            return SetFileInformationByHandle(handle, dispositionEx, ref flags, sizeof(int));
+        }
         public void Delete(string path) {
             int delete = 1;
-            if (!SetFileInformationByHandle(Handles[path], 4, ref delete, sizeof(int)))
-                throw new IOException("BLOCKED_SANDBOX_UNLINK: " + path, new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+            if (!SetFileInformationByHandle(Handles[path], 4, ref delete, sizeof(int))) {
+                int error = Marshal.GetLastWin32Error();
+                // Windows refuses legacy disposition on an image loaded through a sibling
+                // hard link. Only unlink this pinned, verified name, never the shared image.
+                if (error != 5 || !SharedFiles.Contains(path) || !UnlinkSharedImage(Handles[path]))
+                    throw new IOException("BLOCKED_SANDBOX_UNLINK: " + path, new System.ComponentModel.Win32Exception(error));
+            }
             Handles[path].Dispose();
         }
         public void Dispose() { foreach (var handle in Handles.Values) handle.Dispose(); }
@@ -216,7 +242,10 @@ public sealed partial class SharedRuntime {
                 ValidateRelative(file.Path); string relative = file.Path.Replace(Path.DirectorySeparatorChar, '/');
                 if (!expectedFiles.Add(relative) || file.Mode is not ("verified-copy" or "verified-hardlink"))
                     throw new IOException("BLOCKED_SANDBOX_MANIFEST_FILE");
-                Parents(relative); snapshot.VerifyFile(Safe(root, relative), file.Bytes, file.Sha256);
+                Parents(relative);
+                string path = Safe(root, relative);
+                snapshot.VerifyFile(path, file.Bytes, file.Sha256);
+                if (file.Mode == "verified-hardlink") snapshot.SharedFiles.Add(path);
             }
             var expectedLinks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var mapping in manifest.Mappings) {
