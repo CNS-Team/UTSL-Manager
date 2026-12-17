@@ -169,21 +169,22 @@ public sealed partial class SharedRuntime {
             OriginalProviders[1]
         ])
     ];
-    static void ValidateDynamicProviders(PreparedPlugin[] plugins, SelectionDocument selection, List<CodeFile> code) {
-        var dynamicPlugins = plugins.Where(p => p.Metadata.DynamicDependencies).ToArray();
-        if (dynamicPlugins.Length == 0) return;
-        string codeFingerprint = PayloadFingerprint(code.Select(f => (f.Path, f.Bytes, f.Sha256)));
-        var combination = VerifiedProviderCombinations.SingleOrDefault(c => c.CodeFingerprint == codeFingerprint
-            && dynamicPlugins.Length == c.Providers.Length
-            && c.Providers.All(v => dynamicPlugins.Any(p => p.Artifact.Name == v.Name && p.Artifact.Sha256 == v.OwnerSha256)));
-        if (combination is null)
-            throw new IOException("BLOCKED_OPEN_DYNAMIC_MODULE_DEPENDENCIES: code=" + codeFingerprint + "；仅验证过 TShockAPI + CustomPlayer 的精确完整组合");
-        foreach (var plugin in dynamicPlugins) {
-            var verified = combination.Providers.SingleOrDefault(p => p.Name == plugin.Artifact.Name && p.OwnerSha256 == plugin.Artifact.Sha256);
-            var support = (selection.Support ?? []).Where(f => f.Module == plugin.Metadata.Directory && f.OwnerSha256 == plugin.Artifact.Sha256).ToArray();
+    static VerifiedProviderCombination? ValidateDynamicProviders(PreparedPlugin[] plugins, SelectionDocument selection, List<CodeFile> code) {
+        var providers = plugins.Where(p => p.Metadata.DynamicDependencies).Select(plugin => {
+            var support = (selection.Support ?? []).Where(f => f.Module == plugin.Metadata.Directory && f.OwnerSha256 == plugin.Artifact.Sha256);
             string fingerprint = PayloadFingerprint(support.Select(f => (f.Path, f.Bytes, f.Sha256)));
-            if (verified is null || fingerprint != verified.SupportFingerprint)
-                throw new IOException("BLOCKED_OPEN_DYNAMIC_MODULE_DEPENDENCIES: " + plugin.Artifact.Name + "; code=" + codeFingerprint + "; owner=" + plugin.Artifact.Sha256 + "; support=" + fingerprint + "；仅放行独立旧 loader 实核过的完整组合");
-        }
+            return new VerifiedProvider(plugin.Artifact.Name, plugin.Artifact.Sha256, fingerprint);
+        }).ToArray();
+        if (providers.Length == 0) return null;
+        string codeFingerprint = PayloadFingerprint(code.Select(f => (f.Path, f.Bytes, f.Sha256)));
+        return MatchVerifiedProviders(codeFingerprint, providers)
+            ?? throw new IOException("BLOCKED_OPEN_DYNAMIC_MODULE_DEPENDENCIES: code=" + codeFingerprint + "; "
+                + string.Join("; ", providers.Select(p => p.Name + " owner=" + p.OwnerSha256 + " support=" + p.SupportFingerprint)));
     }
+
+    // Selection already enforces unique assembly names. Match the entire row,
+    // including support, so two revisions cannot lend each other exceptions.
+    static VerifiedProviderCombination? MatchVerifiedProviders(string codeFingerprint, VerifiedProvider[] providers) =>
+        VerifiedProviderCombinations.SingleOrDefault(c => c.CodeFingerprint == codeFingerprint
+            && c.Providers.Length == providers.Length && c.Providers.All(providers.Contains));
 }

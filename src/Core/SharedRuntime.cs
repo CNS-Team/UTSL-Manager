@@ -160,28 +160,25 @@ public sealed partial class SharedRuntime(Workspace workspace) {
             if (named) AssertSandboxStopped(profile, source);
             if (!selection.Enabled) return new(source, originalExe, "", "");
             string generation = Guid.NewGuid().ToString("N");
-            SandboxPaths? sandbox = named ? CreateReadableRuntime(profile, source, generation) : null;
-            string directory;
-            if (sandbox is not null) directory = sandbox.Pending;
-            else {
-                string parent = workspace.RuntimeRoot(profile); CreateDirectory(parent);
-                int run = 1;
-                do { directory = Safe(parent, "run-" + run++.ToString("D4")); } while (Directory.Exists(directory));
-                Directory.CreateDirectory(directory);
-            }
+            string? directory = null;
             try {
+                SandboxPaths? sandbox = named ? CreateReadableRuntime(profile, source, generation) : null;
+                if (sandbox is null) {
+                    string parent = workspace.RuntimeRoot(profile); CreateDirectory(parent);
+                    int run = 1;
+                    do { directory = Safe(parent, "run-" + run++.ToString("D4")); } while (Directory.Exists(directory));
+                    Directory.CreateDirectory(directory);
+                } else if (sandbox.ReuseCandidate is null) directory = sandbox.Pending;
                 var plugins = PlanPlugins(selection.Plugins);
                 string engineRoot = source;
                 var code = new List<CodeFile>();
                 if (selection.EngineRevision is { } revision) {
-                    var library = new EngineLibrary(workspace);
-                    engineRoot = library.Resolve(revision).Directory;
-                    var manifest = library.Manifest(revision);
+                    var (engine, manifest) = new EngineLibrary(workspace).ResolveWithManifest(revision);
+                    engineRoot = engine.Directory;
                     if (!manifest.Executable.Equals(profile.Executable, StringComparison.OrdinalIgnoreCase))
                         throw new IOException("BLOCKED_ENGINE_EXECUTABLE_MISMATCH: " + manifest.Executable);
                     foreach (var file in manifest.Files) {
                         ValidateRelative(file.Path);
-                        string rootName = file.Path.Split('/', '\\')[0];
                         if (!IsRuntimeCodePath(file.Path))
                             throw new IOException("BLOCKED_ENGINE_NONCODE: " + file.Path);
                         code.Add(new(file.Path, Safe(engineRoot, file.Path), file.Bytes, file.Sha256, true));
@@ -227,7 +224,7 @@ public sealed partial class SharedRuntime(Workspace workspace) {
                 }
                 var configPathChecks = ValidatePersistentConfigPaths(source);
                 if (workspace.SharedWorlds) persistent.Add(("lib/Saves/Worlds", workspace.Worlds));
-                ValidateDynamicProviders(plugins, selection, code);
+                var providers = ValidateDynamicProviders(plugins, selection, code);
                 if (!code.Any(f => f.Path.Equals(profile.Executable, StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("BLOCKED_MISSING_EXECUTABLE: " + profile.Executable);
                 foreach (var plugin in plugins) {
@@ -235,12 +232,11 @@ public sealed partial class SharedRuntime(Workspace workspace) {
                     code.Add(new(plugin.Destination, plugin.Source, a.Bytes, a.Sha256, true));
                 }
                 PlanSupport(source, selection, plugins, code);
-                if (workspace.Simple && sandbox?.State.Current is { } owner) {
+                if (sandbox?.ReuseCandidate is { } previous) {
                     // Both slots were checked in CreateReadableRuntime. Compare the
                     // entire new plan, including private module support and junctions.
                     string current = sandbox.Current;
                     string path = Safe(current, "runtime-manifest.json");
-                    var previous = Json.Decode<RuntimeManifest>(File.ReadAllText(path));
                     if (previous.EngineRevision == selection.EngineRevision && SamePath(previous.EngineDirectory, engineRoot)
                         && previous.Plugins.SequenceEqual(selection.Plugins)
                         && previous.Files.Length == code.Count && previous.Mappings.Length == persistent.Count
@@ -251,17 +247,19 @@ public sealed partial class SharedRuntime(Workspace workspace) {
                             .SequenceEqual(persistent.OrderBy(p => p.Name, StringComparer.Ordinal))) {
                         foreach (var file in code) Verify(file.Source, file.Bytes, file.Sha256);
                         CheckSupport(current, selection, plugins);
-                        ValidateModuleReferences(current, plugins, previous.Files.ToList());
-                        CheckSandboxSlot(profile, source, current, owner);
-                        return new(current, Safe(current, profile.Executable), path, owner.GenerationId);
+                        ValidateModuleReferences(current, plugins, previous.Files, providers);
+                        CheckSandboxSlot(profile, source, current, sandbox.State.Current);
+                        return new(current, Safe(current, profile.Executable), path, previous.GenerationId);
                     }
                     StartPending(profile, source, generation, sandbox);
+                    directory = sandbox.Pending;
                 }
+                ArgumentNullException.ThrowIfNull(directory);
                 var files = new List<RuntimeFile>();
                 foreach (var file in code) files.Add(Materialize(directory, file));
                 CreateDirectory(Safe(directory, "plugins"));
                 CheckSupport(directory, selection, plugins);
-                ValidateModuleReferences(directory, plugins, files);
+                ValidateModuleReferences(directory, plugins, files, providers);
                 var mappings = new List<RuntimeMapping>();
                 foreach (var item in persistent) {
                     string link = Safe(directory, item.Name);
@@ -279,13 +277,24 @@ public sealed partial class SharedRuntime(Workspace workspace) {
                 return sandbox is not null ? PublishReadableRuntime(profile, source, sandbox, generation)
                     : new(directory, Safe(directory, profile.Executable), manifestPath, generation);
             } catch (Exception error) {
-                if (!Directory.Exists(directory)) {
-                    directory = CreateDirectory(Safe(workspace.Data, "runtime-failures/" + profile.Id + "/" + generation));
+                string phase = error.Data.Contains("SandboxIndexCommitted") ? "BLOCKED_SANDBOX_AFTER_COMMIT: " : "";
+                string detail = phase + error;
+                if (error.Data["SandboxRollbackError"] is string rollback) detail += Environment.NewLine + rollback;
+                var failure = new { generation, profile.Id, source, error = detail, status = "BLOCKED", preserved = true };
+                string report;
+                try {
+                    string diagnostic;
+                    if (directory is not null && !error.Data.Contains("SandboxIndexCommitted")
+                        && !error.Data.Contains("SandboxRollbackError") && Directory.Exists(directory)) {
+                        diagnostic = Safe(directory, "prepare-failed.json");
+                        WriteNewJson(diagnostic, failure);
+                    } else diagnostic = SaveLatestFailure(profile, source, failure);
+                    report = "保留诊断：" + diagnostic;
+                } catch (Exception diagnosticError) {
+                    error.Data["DiagnosticWriteError"] = diagnosticError.Message;
+                    report = "诊断写入失败：" + diagnosticError.Message;
                 }
-                string diagnostic = Path.Combine(directory, "prepare-failed.json");
-                try { WriteNewJson(diagnostic, new { generation, profile.Id, source, error = error.ToString(), status = "BLOCKED", preserved = true }); }
-                catch (Exception diagnosticError) { error.Data["DiagnosticWriteError"] = diagnosticError.Message; }
-                throw new IOException("Runtime 准备被阻断；保留诊断：" + diagnostic + "；" + error.Message, error);
+                throw new IOException("Runtime 准备被阻断；" + report + "；" + phase + error.Message, error);
             }
         }
     }
@@ -433,10 +442,14 @@ public sealed partial class SharedRuntime(Workspace workspace) {
             throw new IOException("BLOCKED_FILE_SHA_OR_LENGTH: " + path);
     }
     static void CopyVerified(string source, string destination, long bytes, string sha) {
-        Verify(source, bytes, sha); NoLinks(destination);
+        Verify(source, bytes, sha);
+        CopyToNewFile(source, destination);
+        Verify(destination, bytes, sha);
+    }
+    static void CopyToNewFile(string source, string destination) {
+        NoLinks(destination);
         using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
         using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { input.CopyTo(output); output.Flush(true); }
-        Verify(destination, bytes, sha);
     }
     static RuntimeFile Materialize(string generation, CodeFile file) {
         Verify(file.Source, file.Bytes, file.Sha256);
@@ -444,7 +457,7 @@ public sealed partial class SharedRuntime(Workspace workspace) {
         CreateDirectory(Path.GetDirectoryName(target)!);
         string mode = "verified-copy";
         if (file.Share && OperatingSystem.IsWindows() && CreateHardLinkW(target, file.Source, IntPtr.Zero)) mode = "verified-hardlink";
-        else CopyVerified(file.Source, target, file.Bytes, file.Sha256);
+        else CopyToNewFile(file.Source, target);
         Verify(target, file.Bytes, file.Sha256);
         return new(file.Path.Replace('\\', '/'), file.Source, file.Bytes, file.Sha256, mode);
     }

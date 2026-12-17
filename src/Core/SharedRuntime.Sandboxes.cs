@@ -20,13 +20,16 @@ public sealed partial class SharedRuntime {
         string ServerDirectory, string GenerationId, string ManifestSha256, string PolicySha256);
     sealed record SandboxIndex(int Schema, string Workspace, string ProfileId, string Folder,
         string ServerDirectory, SandboxOwner? Current, SandboxOwner? Previous);
-    sealed record SandboxPaths(string Current, string Previous, string Pending, string Index, SandboxIndex State);
+    sealed record SandboxPaths(string Current, string Previous, string Pending, string Retiring, string Index,
+        SandboxIndex State, RuntimeManifest? ReuseCandidate);
     string SandboxSlotRoot(ServerProfile profile) => Safe(workspace.Sandboxes, ".manager-slots/" + profile.Id);
     string SandboxIndexPath(ServerProfile profile) { ValidateId(profile.Id); return Safe(workspace.Data, "runtime-slots/" + profile.Id + ".json"); }
     public bool NamedSandboxesEnabled(ServerProfile profile) => File.Exists(SandboxIndexPath(profile));
     void AssertNoSandboxTransaction(ServerProfile profile) {
         string slots = SandboxSlotRoot(profile);
-        if (File.Exists(Safe(slots, "publish-intent.json")) || File.Exists(Safe(slots, "legacy-migration.pending.json")))
+        static bool Occupied(string path) => File.Exists(path) || Directory.Exists(path);
+        if (Occupied(Safe(slots, "publish-intent.json")) || Occupied(Safe(slots, "legacy-migration.pending.json"))
+            || Occupied(Safe(slots, "retiring")))
             throw new IOException("BLOCKED_SANDBOX_TRANSACTION_PRESERVED: " + slots);
         if (!NamedSandboxesEnabled(profile) && File.Exists(Safe(workspace.RuntimeRoot(profile), SandboxOwnerFile)))
             throw new IOException("BLOCKED_SANDBOX_INDEX_MISSING");
@@ -112,28 +115,34 @@ public sealed partial class SharedRuntime {
                 throw new IOException("BLOCKED_SANDBOX_INDEX_OWNER");
         }
         if (Directory.Exists(pending) || File.Exists(pending)) throw new IOException("BLOCKED_SANDBOX_PENDING_PRESERVED: " + pending);
-        var paths = new SandboxPaths(current, previous, pending, index, state);
-        CheckSandboxSlot(profile, source, current, state.Current);
+        var manifest = CheckSandboxSlot(profile, source, current, state.Current);
         CheckSandboxSlot(profile, source, previous, state.Previous);
-        if (workspace.Simple && state.Current != null) return paths;
+        var paths = new SandboxPaths(current, previous, pending, Safe(slots, "retiring"), index, state, workspace.Simple ? manifest : null);
+        if (paths.ReuseCandidate is not null) return paths;
         StartPending(profile, source, generation, paths);
         return paths;
     }
     void StartPending(ServerProfile profile, string source, string generation, SandboxPaths paths) {
         string current = paths.Current, pending = paths.Pending;
         CreateDirectory(Path.GetDirectoryName(current)!);
-        CreateDirectory(pending);
-        // An occupied pending slot is never reused, even if preparation was interrupted.
+        CreateDirectory(Path.GetDirectoryName(pending)!);
+        // Planning may have taken time. Reserve atomically instead of adopting
+        // a directory that appeared since the initial slot inspection.
+        if (!CreateExclusiveDirectory(pending, IntPtr.Zero))
+            throw new IOException("BLOCKED_SANDBOX_PENDING_PRESERVED: " + pending,
+                new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
         WriteNewJson(Safe(pending, "prepare-intent.json"), new { schema = 1, workspace = workspace.Root, profile.Id, profile.Folder, source, generation });
     }
-    void CheckSandboxSlot(ServerProfile profile, string source, string path, SandboxOwner? owner) {
+    RuntimeManifest? CheckSandboxSlot(ServerProfile profile, string source, string path, SandboxOwner? owner) {
         if (owner is null) {
             if (Directory.Exists(path) || File.Exists(path)) throw new IOException("BLOCKED_SANDBOX_UNOWNED: " + path);
-            return;
+            return null;
         }
         using var snapshot = InspectSandbox(profile, source, path, owner);
+        return snapshot.Manifest;
     }
     sealed class SandboxSnapshot : IDisposable {
+        public RuntimeManifest? Manifest { get; set; }
         public readonly Dictionary<string, SafeFileHandle> Handles = new(StringComparer.OrdinalIgnoreCase);
         public readonly List<string> Files = [], Directories = [], Links = [];
         public void Pin(string path, bool directory, bool deletable = true) => Handles.Add(path, PinSandboxEntry(path, directory, deletable));
@@ -273,6 +282,7 @@ public sealed partial class SharedRuntime {
                 && IsEmptyNativeX64(snapshot, root, source)) expectedDirectories.Add("x64");
             if (!expectedFiles.SetEquals(physicalFiles.Keys) || !expectedDirectories.SetEquals(physicalDirectories) || !expectedLinks.SetEquals(links.Keys))
                 throw new IOException("BLOCKED_SANDBOX_UNKNOWN_CONTENT");
+            snapshot.Manifest = manifest;
             snapshot.Directories.Add(root);
             return snapshot;
         } catch { snapshot.Dispose(); throw; }
@@ -314,15 +324,23 @@ public sealed partial class SharedRuntime {
         CheckSandboxSlot(profile, source, paths.Previous, paths.State.Previous);
         AssertSandboxStopped(profile, source);
         string intent = Safe(Path.GetDirectoryName(paths.Pending)!, "publish-intent.json");
-        WriteNewJson(intent, new { status = "PUBLISH_IN_PROGRESS", paths.State, candidate = owner, paths.Current, paths.Previous, paths.Pending });
-        if (paths.State.Current is not null && paths.State.Previous is { } previous) RemoveExpiredSandbox(profile, source, paths.Previous, previous);
-        bool movedCurrent = false, movedPending = false, committed = false;
+        WriteNewJson(intent, new { status = "PUBLISH_IN_PROGRESS", paths.State, candidate = owner,
+            paths.Current, paths.Previous, paths.Pending, paths.Retiring });
+        // Migration can leave only Previous. Keep it until there is a Current to replace it.
+        var expired = paths.State.Current is null ? null : paths.State.Previous;
+        bool movedPrevious = false, movedCurrent = false, movedPending = false, committed = false;
         try {
+            if (expired is not null) { Directory.Move(paths.Previous, paths.Retiring); movedPrevious = true; }
             if (paths.State.Current is not null) { Directory.Move(paths.Current, paths.Previous); movedCurrent = true; }
             Directory.Move(paths.Pending, paths.Current); movedPending = true;
-            NoLinks(paths.Index); CreateDirectory(Path.GetDirectoryName(paths.Index)!);
+            NoLinks(paths.Index);
+            if (Json.Decode<SandboxIndex>(File.ReadAllText(paths.Index)) != paths.State)
+                throw new IOException("BLOCKED_SANDBOX_INDEX_CHANGED");
             Json.Save(paths.Index, paths.State with { Current = owner, Previous = paths.State.Current ?? paths.State.Previous });
             committed = true;
+            // Re-open and pin the retired tree at its new name. Only the committed
+            // index permits reclaiming it, and only if it still matches its owner.
+            if (expired is not null) RemoveExpiredSandbox(profile, source, paths.Retiring, expired);
             File.Delete(intent);
         } catch (Exception error) {
             // Once the index commits, directory rollback would contradict its owners.
@@ -331,6 +349,7 @@ public sealed partial class SharedRuntime {
             try {
                 if (movedPending) Directory.Move(paths.Current, paths.Pending);
                 if (movedCurrent) Directory.Move(paths.Previous, paths.Current);
+                if (movedPrevious) Directory.Move(paths.Retiring, paths.Previous);
             } catch (Exception rollbackError) { error.Data["SandboxRollbackError"] = rollbackError.ToString(); }
             throw;
         }

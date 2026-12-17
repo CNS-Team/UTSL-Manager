@@ -3,6 +3,7 @@ using UTSLManager;
 namespace RuntimeChecks;
 static class LayoutScenarios {
     public static async Task Run(Evidence e, string output, string package, string v1, string v2) {
+        await SandboxScenarios.Run(e, output, package);
         await e.Scenario("layout/simple-two-servers", () => {
             string old = Path.Combine(output, "simple-old"), target = Path.Combine(output, "simple-new");
             Directory.CreateDirectory(Path.Combine(old, "依赖"));

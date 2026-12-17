@@ -14,6 +14,33 @@ public sealed partial class SharedRuntime {
     sealed record FailedRuntimeDiagnosticPlan(string SourceDirectory, string SourceFile, string ArchiveDirectory,
         string ArchiveFile, string GenerationId, long Bytes, string Sha256);
 
+    // Reuse and post-commit failures have no owned pending directory. Keep
+    // one latest report per profile, independent of legacy run archives.
+    string SaveLatestFailure<T>(ServerProfile profile, string source, T failure) {
+        string root = Safe(workspace.Data, "runtime-failures/" + profile.Id);
+        using var snapshot = new SandboxSnapshot();
+        PinFailedRuntimeAncestors(snapshot, root, create: true);
+        string report = Safe(root, "prepare-failed.json");
+        string pending = Safe(root, "prepare-failed.pending.json");
+        if (Directory.Exists(report)) throw new IOException("BLOCKED_FAILED_RUNTIME_REPORT_DIRECTORY: " + report);
+        if (File.Exists(report)) {
+            snapshot.Pin(report, false);
+            NoLinks(report);
+            using var stream = snapshot.Read(report);
+            using var document = JsonDocument.Parse(stream);
+            ValidateFailedRuntimeDiagnostic(document.RootElement, profile, source);
+        }
+        // Never replace an unchecked name. An interrupted write leaves at most
+        // one staging file and blocks further replacements until inspection.
+        WriteNewJson(pending, failure);
+        snapshot.Pin(pending, false);
+        NoLinks(pending);
+        if (snapshot.Text(pending) != Json.Encode(failure)) throw new IOException("BLOCKED_FAILED_RUNTIME_CHANGED: " + pending);
+        if (snapshot.Handles.ContainsKey(report)) snapshot.Delete(report);
+        RenameFailedRuntimeDiagnostic(snapshot.Handles[pending], report);
+        return report;
+    }
+
     // Explicit stopped-only maintenance for legacy runNNNN diagnostic-only folders.
     // Normal Prepare never calls this, so an un-migrated workspace remains legacy.
     public FailedRuntimeDiagnosticArchive[] ArchiveFailedRuntimeDiagnostics(ServerProfile profile) {
@@ -61,7 +88,7 @@ public sealed partial class SharedRuntime {
                 AssertSandboxStopped(profile, source);
                 // Exclusive reservation; a collision or interrupted empty archive blocks
                 // retry at the same name instead of creating accumulating suffixes.
-                if (!CreateFailedRuntimeArchiveDirectory(plan.ArchiveDirectory, IntPtr.Zero))
+                if (!CreateExclusiveDirectory(plan.ArchiveDirectory, IntPtr.Zero))
                     throw new IOException("BLOCKED_FAILED_RUNTIME_ARCHIVE_RESERVATION: " + plan.ArchiveDirectory,
                         new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
                 PinFailedRuntimeAncestors(snapshot, plan.ArchiveDirectory);
@@ -93,7 +120,7 @@ public sealed partial class SharedRuntime {
     }
     [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool CreateFailedRuntimeArchiveDirectory(string path, IntPtr securityAttributes);
+    static extern bool CreateExclusiveDirectory(string path, IntPtr securityAttributes);
     [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool RenameFailedRuntimeHandle(SafeFileHandle handle, uint infoClass, IntPtr information, uint size);

@@ -182,6 +182,7 @@ public sealed partial class SharedRuntime {
     }
     void PlanSupport(string serverRoot, SelectionDocument selection, PreparedPlugin[] plugins, List<CodeFile> files) {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var boundOwners = new HashSet<PreparedPlugin>();
         foreach (var file in selection.Support ?? []) {
             ValidateLeaf(file.Module); ValidateHash(file.OwnerSha256); ValidateRelative(file.Path);
             var owner = plugins.SingleOrDefault(p => p.Metadata.RequiresCore is null && p.Metadata.Directory == file.Module && p.Artifact.Sha256 == file.OwnerSha256)
@@ -195,12 +196,15 @@ public sealed partial class SharedRuntime {
                 string expected = Safe(serverRoot, relative);
                 if (!Path.GetFullPath(source).Equals(expected, StringComparison.OrdinalIgnoreCase)) throw new IOException("BLOCKED_SUPPORT_SOURCE_BINDING: " + relative);
                 Verify(expected, file.Bytes, file.Sha256);
-                string currentOwner = Safe(serverRoot, "plugins/" + file.Module + "/" + owner.Artifact.FileName);
-                Verify(currentOwner, owner.Artifact.Bytes, owner.Artifact.Sha256);
+                boundOwners.Add(owner);
             }
             // UTSL rewrites dependencies.json and may restore support: every support file is a private copy.
             files.Add(new(relative, SupportObject(file), file.Bytes, file.Sha256, false));
         }
+        // Each source-bound module can own many files. Hash its entry DLL once
+        // after validating all source bindings, never cache it across prepares.
+        foreach (var owner in boundOwners)
+            Verify(Safe(serverRoot, owner.Destination), owner.Artifact.Bytes, owner.Artifact.Sha256);
     }
     static void CheckSupport(string directory, SelectionDocument selection, PreparedPlugin[] plugins) {
         foreach (var plugin in plugins.Where(p => p.Metadata.Directory != null && p.Metadata.RequiresCore is null)) {
@@ -239,7 +243,8 @@ public sealed partial class SharedRuntime {
         // The provider is executable plugin code. Its restore behaviour still needs real-core validation;
         // private copies ensure a restore cannot modify the content store or another generation's support.
     }
-    static void ValidateModuleReferences(string directory, PreparedPlugin[] plugins, List<RuntimeFile> files) {
+    static void ValidateModuleReferences(string directory, PreparedPlugin[] plugins, IReadOnlyList<RuntimeFile> files,
+        VerifiedProviderCombination? combination) {
         var framework = Directory.EnumerateFiles(RuntimeEnvironment.GetRuntimeDirectory(), "*.dll")
             .Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var assemblies = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -274,26 +279,14 @@ public sealed partial class SharedRuntime {
                     // entry assembly explicitly references that selected module.
                     || plugins.Any(exporter => ownerReferences.Contains(exporter.Artifact.Name)
                         && p.Equals(Path.GetDirectoryName(exporter.Destination)!.Replace('\\', '/') + "/lib/" + name + ".dll", StringComparison.OrdinalIgnoreCase)));
-                // This exact stock support payload was loaded with each verified
-                // complete provider combination; ValidateDynamicProviders runs first.
-                // Drawing APIs remain UNVERIFIED; this is not permission to omit pinned files.
-                if (!resolved && VerifiedOptionalSupportReference(file, name)
-                    && plugins.Any(p => p.Artifact.Sha256 is
-                        "5A443304C68C97F2ABAD251DA1688EF5EB62D1F36B515582DEC19E21A5F31794" or
-                        CityNoSaveOwner or
-                        City1462Owner or
-                        CityLoginOwner or VerifiedAdmissionOwner or WorldRefreshOwner or NativePasswordPromptOwner or GuardedDisconnectOwner or
-                        "045B13ED39F4F7D0D8E891E1EDC523E09AD58E43DEB4E15BD476FB552A8A030E" or
-                        "781A83BC49508CF568528303759E2990426443C56CC5665647BB0590C249A48F")
-                    && plugins.Any(p => p.Artifact.Sha256 is
-                        "1553B4B3BFD332A79148B53EEDCBB8B8E8EC6301AE51F921B8E4D3666BBF67F3" or
-                        "08C41902A04ED967D9C49FA6517E774457C09D0BA52E5B6C8F527297D043F0EB" or
-                        CustomPlayerSqliteOwner or CityCustomPlayerMySqlOwner or DualTitleMySqlOwner or LoggedInTitleOwner)) continue;
+                // The complete code/owner/support row was matched before materialization.
+                if (!resolved && VerifiedOptionalSupportReference(combination, file, name)) continue;
                 if (!resolved) throw new IOException("MISSING_MODULE_SUPPORT: " + file.Path + " -> " + name);
             }
         }
     }
-    static bool VerifiedOptionalSupportReference(RuntimeFile file, string reference) => (file.Path, file.Sha256, reference) is
+    static bool VerifiedOptionalSupportReference(VerifiedProviderCombination? combination, RuntimeFile file, string reference) =>
+        combination is not null && (file.Path, file.Sha256, reference) is
         ("plugins/TShockAPI/lib/System.Windows.Extensions.dll", "878F568D394CBBA6E52404891A24E462C2E5BCFE9F33E0F3C1F30DE8CA6D8348", "System.Drawing.Common") or
         ("plugins/CustomPlayer/lib/System.Configuration.ConfigurationManager.dll", "89D52B4A10B13BF98698847A4DAF5BE995226550B18F85808DBF4E80BA714676", "System.Diagnostics.EventLog") or
         ("plugins/CustomPlayer/lib/System.Security.Permissions.dll", "EC27C1EEA2DDD18929B07FC6094DD374CE38BC25D110A21DCC77B6373346F4EA", "System.Windows.Extensions");

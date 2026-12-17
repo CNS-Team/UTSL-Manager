@@ -37,8 +37,9 @@ public sealed class EngineLibrary(Workspace workspace) {
         .Select(e => Read(e.Key, verifyFiles: false).Artifact)
         .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Revision, StringComparer.Ordinal).ToArray();
 
-    public EngineArtifact Resolve(string revision) => Read(revision, verifyFiles: true).Artifact;
-    public EngineManifest Manifest(string revision) => Read(revision, verifyFiles: true).Manifest;
+    internal (EngineArtifact Artifact, EngineManifest Manifest) ResolveWithManifest(string revision) => Read(revision, verifyFiles: true);
+    public EngineArtifact Resolve(string revision) => ResolveWithManifest(revision).Artifact;
+    public EngineManifest Manifest(string revision) => ResolveWithManifest(revision).Manifest;
 
     static void ValidateRevision(string revision) {
         if (revision.Length != 64 || revision.Any(c => !char.IsAsciiHexDigit(c)) || revision != revision.ToUpperInvariant())

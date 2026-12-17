@@ -16,7 +16,15 @@ public sealed partial class SharedRuntime {
         var profiles = workspace.Load();
         if (profiles.Count == 0 || profiles.Any(p => p.ExistingDirectory != null || p.AutoStart))
             throw new IOException("仅迁移关闭自启动的内置服务器");
-        if (Directory.EnumerateFileSystemEntries(destination.Data).Any(p => Path.GetFileName(p) is not ("host.lock" or "manager-deployment.lock")) ||
+        // Fresh packages may contain an empty Core/Engines skeleton. Reject
+        // legacy stores and unindexed entries before copying even the first DLL.
+        string core = Safe(destination.Dependencies, "Core");
+        string engines = Safe(core, "Engines");
+        static bool HasContent(string path) => File.Exists(path) ||
+            (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any());
+        if (File.Exists(core) || (Directory.Exists(core) && Directory.EnumerateFileSystemEntries(core).Any(p => !SamePath(p, engines))) ||
+            HasContent(engines) || HasContent(Safe(destination.Dependencies, "Library")) ||
+            Directory.EnumerateFileSystemEntries(destination.Data).Any(p => Path.GetFileName(p) is not ("host.lock" or "manager-deployment.lock")) ||
             new[] {destination.Library, destination.Backups, destination.Sandboxes, destination.Worlds}.Any(d => Directory.EnumerateFileSystemEntries(d).Any()) ||
             Directory.EnumerateFileSystemEntries(destination.Servers).Any(p => !SamePath(p, destination.Worlds)))
             throw new IOException("目标安装包已经使用，请换空包");
