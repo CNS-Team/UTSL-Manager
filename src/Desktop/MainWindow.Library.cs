@@ -120,7 +120,7 @@ public sealed partial class MainWindow {
             : startupQueue?.Active == true || stopQueue?.Active == true ? "启停队列运行中 · 配置只读"
             : runtimeDirty ? "已停止 · 有未保存的更改"
             : "已停止 · 已载入保存的配置";
-        RuntimeSelectionCount.Text = runtimeLoaded ? $"已选 {runtimePlugins.Count} 个精确插件版本"
+        RuntimeSelectionCount.Text = runtimeLoaded ? $"已选 {runtimePlugins.Count} 个插件" + (runtimeDirty ? " · 待保存" : RuntimeTarget?.Identity != null ? " · 运行配置只读" : " · 下次启动生效")
             + (SelectionConflicts ? " · 同名版本冲突，请重新勾选" : MissingSelectedArtifact ? " · 有版本未收录" : "") : "尚未载入插件选择";
         SaveRuntimeButton.Content = runtimeDirty ? "保存此服运行配置 · 未保存" : "保存此服运行配置";
         var engine = libraryEngines.FirstOrDefault(e => e.Revision == runtimeEngineRevision);

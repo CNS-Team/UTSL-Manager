@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.2.2-7957D5" alt="Version 0.2.2">
+  <img src="https://img.shields.io/badge/version-0.3.0-7957D5" alt="Version 0.3.0">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/UI-Avalonia%2012.1-8A2BE2" alt="Avalonia 12.1">
@@ -39,7 +39,7 @@ UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查�
 | 仓库内容 | 说明 |
 | --- | --- |
 | 公开源码 | 管理器、Host 后台、共享运行库、测试与文档 |
-| 地图工坊 | 内置 UTSL-MapStudio 2.0.1，支持 Terraria 1.4.6.2、世界格式 329 和 38 项种子特性 |
+| 地图工坊 | 内置 UTSL-MapStudio 2.1.0，支持 Terraria 1.4.6.2、世界格式 329 和 38 项种子特性 |
 | 构建方式 | 本地构建与打包；CI 仅验证公开源码和编译 |
 | 数据边界 | 世界、账号、数据库、日志、私人配置和令牌不进入 Git |
 
@@ -52,7 +52,7 @@ UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查�
 | 保存与停止 | 验证各世界保存结果，再停止所属进程；支持单服、重启和全部停止 |
 | 世界控制台 | `1 / 2 / 3` 切换世界，或同时显示三个；中文、ANSI 色彩、独立指令输入 |
 | 总插件库 | 集中维护插件，为每服选择核心与插件的精确版本 |
-| 独立沙箱 | 每次启动准备独立运行目录，配置和玩家数据持久保存 |
+| 独立沙箱 | 启动前校验并复用每服独立运行目录，配置和玩家数据持久保存 |
 | 地图工坊 | 实时地图预览、特殊种子、连续母图与独立三世界，附接缝地图长图 |
 | 后台运行 | 关闭界面仍可保留服务器，再打开可连接原后台 |
 
@@ -60,8 +60,8 @@ UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查�
 
 管理器的 Terraria 1.4.6.2 适配对应以下两个 Pigeon-X 子模块。点击项目名查看该版本的上游代码。
 
-- [UnifierTSL](https://github.com/Pigeon-X/UnifierTSL/tree/0805e0a25480eed2e07b83630e1b7cc41fc9ebfd) 位于 [external/UnifierTSL](external/UnifierTSL)，负责多世界运行和子服加载。该提交包含 1.4.6.2 标签之后的 TShockAPI 和 ManagedLauncherShutdown 修复。
-- [OTAPI.UnifiedServerProcess](https://github.com/Pigeon-X/OTAPI.UnifiedServerProcess/tree/1.4.6.2) 位于 [external/OTAPI.UnifiedServerProcess](external/OTAPI.UnifiedServerProcess)，提供与上述版本配套的 OTAPI。
+- [UnifierTSL](https://github.com/Pigeon-X/UnifierTSL/tree/50c7a8d4e8a361b36954e3a2692cb97afecc1ef7) 位于 [external/UnifierTSL](external/UnifierTSL)，负责多世界运行和子服加载。该提交包含 1.4.6.2 标签之后的 TShockAPI 和 ManagedLauncherShutdown 修复。
+- [OTAPI.UnifiedServerProcess](https://github.com/Pigeon-X/OTAPI.UnifiedServerProcess/tree/a0eaa1c723af55eadcc8ee82c749a60ef0b72881) 位于 [external/OTAPI.UnifiedServerProcess](external/OTAPI.UnifiedServerProcess)，提供与上述版本配套的 OTAPI。
 
 已有源码目录执行 `git submodule update --init --recursive`。打包时核对两个提交，并将版本和提交写入安装清单的 `runtimeSources`。服务器仍使用管理器内已导入的核心组合。同步源码不会覆盖运行中的 DLL、世界或配置。
 
@@ -92,7 +92,7 @@ UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查�
 1. 停止目标服，打开「总插件库」并选择服务器。
 2. 从该服收录核心和插件，或添加新的插件版本。
 3. 选择核心版本、插件及版本，开启「独立运行沙箱」并保存。
-4. 启动服务器；后台核验文件 SHA256 后准备新的 `run-0001` 等运行目录。
+4. 启动服务器。新版校验当前版和上一版，核对代码、插件、依赖及数据目录映射。不变时复用当前版，变更时保留上一版。
 
 同名插件可保留多个版本，各服选择互不影响。收录新版本不会热载或替换正在运行的插件；切换版本需停止后重新选择。总库中的共享 DLL 不应手动覆盖。详见 [共享运行机制](docs/SHARED-RUNTIME.md)。
 
@@ -111,19 +111,20 @@ UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查�
 UTSL-Manager/
 ├─ UTSL-Manager.exe          主程序
 ├─ Plugins/                 总插件库，可见目录只放 DLL
-├─ Server/
-│  ├─ World/                集中地图目录、地图生成批次
-│  ├─ 0.<服务器名>/        每服配置、数据及原包内容
+├─ 服务器配置/
+│  ├─ 地图/                 集中地图及工坊生成批次
+│  ├─ 0.<服务器名>/         配置、数据、日志
 │  └─ 1.<服务器名>/
-├─ Core/
-│  ├─ Engines/              共享核心版本
-│  └─ Runtime/              每服独立运行目录：run-0001…
-├─ Data/                    名册、版本清单、控制台日志、操作记录
-├─ Backups/                 备份与校验清单
-└─ App/                     界面、Host 后台、地图生成引擎及许可
+├─ 备份/                    配置和数据备份
+└─ 依赖/                    程序、引擎、运行时和管理器数据
+   ├─ ManagerData/          名册、版本清单、诊断及按服持久目录
+   ├─ Sandboxes/            当前版和上一版，由管理器校验
+   └─ Runtime/              .NET 运行时
 ```
 
-地图统一到 `Server/World` 需要完成显式迁移；旧包不会被静默搬动或清理。同一集中目录中的不同服务器地图必须使用不同文件名。目录迁移说明见 [可读目录布局](docs/readable-sandbox-layout.md)。
+在启动设置里点「常用配置」可打开配置、地图、日志、备份，停服后可改监听端口和入服方式。修改监听端口时会同步管理器预检端口，其他端口保留。已启用集中地图时，启动前检查地图名称、文件和端口冲突。工坊使用官方 [OTAPI.Upcoming 3.3.18](https://www.nuget.org/packages/OTAPI.Upcoming/3.3.18) 离线制图。
+
+新包通过 `依赖/layout-v3.json` 识别。旧版继续使用原路径。升级前备份并关闭自启动，停服后退出界面和后台。用新版 Manager.RuntimeTools 对原目录执行 `simple-copy <新包目录>`。保留原安装作为回滚副本，新包就位后对最终路径执行 `simple-prepare`。先检查两服地图和各服插件，再启动。请勿复制旧沙箱、旧索引或手动覆盖插件库。
 
 `UTSL-Manager.exe` 负责界面，`UTSL-Manager.Host.exe` 负责后台管理，每服 `UnifierTSL.exe` 负责实际游戏。三个世界属于同一 UTSL 进程；沙箱是运行目录隔离，不是针对恶意插件的权限隔离。
 
@@ -153,7 +154,7 @@ cd UTSL-Manager
 | --- | --- |
 | 启动队列等待或失败 | 核对端口、REST 配置、世界名称及服务器日志；HTTP 200 的「世界不存在」不算就绪 |
 | 显示 `EXTERNAL` | 原进程由管理器外启动，先通过原方式正常停止，再从管理器启动 |
-| 远程桌面显示异常 | 使用 `UTSL-Manager.exe --software-rendering`；检查 `Data/ui-startup.jsonl` |
+| 远程桌面显示异常 | 使用 `UTSL-Manager.exe --software-rendering`；检查 `依赖/ManagerData/ui-startup.jsonl` |
 | 插件更新未生效 | 确认目标服选择了新版本，并在停止后重新启动 |
 
 反馈问题请附管理器版本、操作步骤和脱敏日志。服务器状态正常不等于玩家进服、准入与跨世界传送已通过测试。

@@ -13,7 +13,7 @@ sealed class ConPty : IDisposable {
     public Process Process { get; }
     public ProcessIdentity Identity { get; }
     public ConPty(string executable, string workingDirectory, string[] arguments, bool headless, string? worldPipe = null,
-        string? shutdownPipe = null, string? savePath = null) {
+        string? shutdownPipe = null, string? savePath = null, string? worldPath = null) {
         IntPtr inRead = IntPtr.Zero, inWrite = IntPtr.Zero, outRead = IntPtr.Zero, outWrite = IntPtr.Zero, attr = IntPtr.Zero, env = IntPtr.Zero;
         Process? process = null;
         try {
@@ -27,6 +27,12 @@ sealed class ConPty : IDisposable {
             var start = new STARTUPINFOEX(); start.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>(); start.lpAttributeList = attr;
             var variables = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>().ToDictionary(e => (string)e.Key, e => (string?)e.Value ?? "", StringComparer.OrdinalIgnoreCase);
             if (headless) variables["UTSL_CONSOLE_MODE"] = "headless";
+            variables.Remove("UTSL_WORLD_PATH");
+            variables.Remove("UTSL_REQUIRE_WORLD_FILES");
+            if (worldPath != null) {
+                variables["UTSL_WORLD_PATH"] = worldPath;
+                variables["UTSL_REQUIRE_WORLD_FILES"] = "1";
+            }
             if (savePath != null) variables["UTSL_SAVE_PATH"] = savePath;
             if (worldPipe != null) { variables["UTSL_MANAGER_PIPE"] = worldPipe; variables["UTSL_CONSOLE_MODE"] = "unified"; }
             variables.Remove("UTSL_MANAGED_SHUTDOWN_PIPE");

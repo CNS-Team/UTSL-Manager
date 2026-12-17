@@ -237,6 +237,10 @@ sealed class ServerManager(Workspace workspace) {
                     if(session.Terminal is not {} resize || !resize.Identity.IsCurrent())return new(false,"没有所属控制台");
                     string[] dimensions=(request.Value??"").Split('x');if(dimensions.Length!=2 || !int.TryParse(dimensions[0],out int cols) || !int.TryParse(dimensions[1],out int rows) || cols<30 || cols>240 || rows<10 || rows>100)throw new IOException("终端尺寸无效");
                     resize.Resize(cols,rows);return new(true);
+                case "save-launcher":
+                    RequireStopped(profile, session);
+                    lock (filesGate) LauncherSettings.Save(workspace, profile, request);
+                    return new(true, "已备份并保存。下次启动生效。", Servers: Snapshot());
                 case "save-config":
                     RequireStopped(profile,session);
                     string content=request.Value??"";using(var document=System.Text.Json.JsonDocument.Parse(content)){if(document.RootElement.ValueKind!=System.Text.Json.JsonValueKind.Object)throw new IOException("配置必须为JSON对象");}
@@ -527,6 +531,8 @@ sealed class ServerManager(Workspace workspace) {
     }
 
     ConPty Launch(ServerProfile profile, Session session, CancellationToken cancel, RuntimeLaunch launch) {
+        string? worldPath = workspace.Simple && workspace.SharedWorlds && launch.GenerationId.Length != 0
+            ? ManagedWorlds.Validate(workspace, profile) : null;
         string exe = launch.Executable;
         if (!File.Exists(exe)) throw new IOException("服务端程序缺失");
         foreach (int port in profile.Ports) {
@@ -549,7 +555,7 @@ sealed class ServerManager(Workspace workspace) {
             cancel.ThrowIfCancellationRequested();
             if (External(profile) != null) throw new IOException("原服已存在运行代次，拒绝重复启动");
             string? savePath = workspace.Compact ? launch.Directory : null;
-            terminal = new(exe, launch.Directory, profile.Arguments, profile.HeadlessWorlds, session.WorldPipe, session.ShutdownPipe, savePath);
+            terminal = new(exe, launch.Directory, profile.Arguments, profile.HeadlessWorlds, session.WorldPipe, session.ShutdownPipe, savePath, worldPath);
         }
         catch { lease.Dispose(); session.State = "ERROR"; throw; }
         session.Terminal = terminal; session.Launch = launch;

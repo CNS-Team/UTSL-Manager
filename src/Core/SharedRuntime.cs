@@ -142,6 +142,8 @@ public sealed partial class SharedRuntime(Workspace workspace) {
         }
     }
     public RuntimeLaunch Prepare(ServerProfile profile) {
+        if (workspace.Simple && !NamedSandboxesEnabled(profile) && GetSelection(profile).Enabled &&
+            !Directory.Exists(workspace.RuntimeRoot(profile))) EnableNamedSandboxes(profile);
         using var preparation = EnterSandboxPreparation(profile);
         ValidateLeaf(profile.Executable);
         string source = workspace.ServerDirectory(profile);
@@ -219,8 +221,8 @@ public sealed partial class SharedRuntime(Workspace workspace) {
                 foreach (string name in PersistentDirectories) {
                     if (name.Equals("Core", StringComparison.OrdinalIgnoreCase) && code.Any(f => f.Path.StartsWith("Core/", StringComparison.OrdinalIgnoreCase))) continue;
                     if (persistent.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
-                    string target = WorldTarget(name, Safe(source, name));
-                    CreateDirectory(target);
+                    string target = PersistentTarget(profile, source, name);
+                    CreateDirectory(target); ValidatePersistentTree(target);
                     persistent.Add((name, target));
                 }
                 var configPathChecks = ValidatePersistentConfigPaths(source);
@@ -228,14 +230,37 @@ public sealed partial class SharedRuntime(Workspace workspace) {
                 ValidateDynamicProviders(plugins, selection, code);
                 if (!code.Any(f => f.Path.Equals(profile.Executable, StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("BLOCKED_MISSING_EXECUTABLE: " + profile.Executable);
+                foreach (var plugin in plugins) {
+                    var a = plugin.Artifact;
+                    code.Add(new(plugin.Destination, plugin.Source, a.Bytes, a.Sha256, true));
+                }
+                PlanSupport(source, selection, plugins, code);
+                if (workspace.Simple && sandbox?.State.Current is { } owner) {
+                    // Both slots were checked in CreateReadableRuntime. Compare the
+                    // entire new plan, including private module support and junctions.
+                    string current = sandbox.Current;
+                    string path = Safe(current, "runtime-manifest.json");
+                    var previous = Json.Decode<RuntimeManifest>(File.ReadAllText(path));
+                    if (previous.EngineRevision == selection.EngineRevision && SamePath(previous.EngineDirectory, engineRoot)
+                        && previous.Plugins.SequenceEqual(selection.Plugins)
+                        && previous.Files.Length == code.Count && previous.Mappings.Length == persistent.Count
+                        && previous.Files.OrderBy(f => f.Path, StringComparer.Ordinal)
+                            .Select(f => (f.Path, f.Source, f.Bytes, f.Sha256))
+                            .SequenceEqual(code.OrderBy(f => f.Path, StringComparer.Ordinal).Select(f => (f.Path, f.Source, f.Bytes, f.Sha256)))
+                        && previous.Mappings.OrderBy(m => m.Path, StringComparer.Ordinal).Select(m => (m.Path, m.Target))
+                            .SequenceEqual(persistent.OrderBy(p => p.Name, StringComparer.Ordinal))) {
+                        foreach (var file in code) Verify(file.Source, file.Bytes, file.Sha256);
+                        CheckSupport(current, selection, plugins);
+                        ValidateModuleReferences(current, plugins, previous.Files.ToList());
+                        CheckSandboxSlot(profile, source, current, owner);
+                        return new(current, Safe(current, profile.Executable), path, owner.GenerationId);
+                    }
+                    StartPending(profile, source, generation, sandbox);
+                }
                 var files = new List<RuntimeFile>();
                 foreach (var file in code) files.Add(Materialize(directory, file));
                 CreateDirectory(Safe(directory, "plugins"));
-                foreach (var plugin in plugins) {
-                    var a = plugin.Artifact;
-                    files.Add(Materialize(directory, new(plugin.Destination, plugin.Source, a.Bytes, a.Sha256, true)));
-                }
-                MaterializeSupport(directory, source, selection, plugins, files);
+                CheckSupport(directory, selection, plugins);
                 ValidateModuleReferences(directory, plugins, files);
                 var mappings = new List<RuntimeMapping>();
                 foreach (var item in persistent) {
@@ -254,12 +279,24 @@ public sealed partial class SharedRuntime(Workspace workspace) {
                 return sandbox is not null ? PublishReadableRuntime(profile, source, sandbox, generation)
                     : new(directory, Safe(directory, profile.Executable), manifestPath, generation);
             } catch (Exception error) {
+                if (!Directory.Exists(directory)) {
+                    directory = CreateDirectory(Safe(workspace.Data, "runtime-failures/" + profile.Id + "/" + generation));
+                }
                 string diagnostic = Path.Combine(directory, "prepare-failed.json");
                 try { WriteNewJson(diagnostic, new { generation, profile.Id, source, error = error.ToString(), status = "BLOCKED", preserved = true }); }
                 catch (Exception diagnosticError) { error.Data["DiagnosticWriteError"] = diagnosticError.Message; }
                 throw new IOException("Runtime 准备被阻断；保留诊断：" + diagnostic + "；" + error.Message, error);
             }
         }
+    }
+    string PersistentTarget(ServerProfile profile, string source, string name) {
+        string original = Safe(source, name);
+        if (!workspace.Simple || Directory.Exists(original)) return WorldTarget(name, original);
+        ValidateId(profile.Id);
+        if (name == "backups") return Safe(workspace.Backups, "Servers/" + profile.Id);
+        if (name is "Core" or "GenerateMap" or "dumps" or "crash-reports")
+            return Safe(workspace.Data, "persistent/" + profile.Id + "/" + name);
+        return WorldTarget(name, original);
     }
     string WorldTarget(string name, string original) {
         if (!workspace.SharedWorlds || !(name.Equals("Worlds", StringComparison.OrdinalIgnoreCase) || name.Equals("world", StringComparison.OrdinalIgnoreCase))) return original;

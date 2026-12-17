@@ -67,11 +67,18 @@ public sealed partial class SharedRuntime {
     // revision with a different engine unless that exact tuple was independently
     // verified. Unknown code, owner and support combinations remain rejected.
     const string City1462Owner = "8B52A0A30782A8C7E7D062ACFC4D0CFBEEA66693B1CEA84B15EF3F2BAA806949";
+    const string GuardedDisconnectOwner = "A61BB50C24D317C7F157B9DDDFEC74CE2E179FE6FA0FBA264B582E02C7FB5F98";
     const string NativePasswordPromptOwner = "9CE2A726E03BA5C333F5142B8FDA54D5B660A4845DD47A61102EF10143B77403";
     const string WorldRefreshOwner = "6883E78784A218742FF209CDD8595BD8DC98D411C8CD783318F5C5C852DB7A14";
     const string VerifiedAdmissionOwner = "4CC867E5C70684E7BBAC8CE22A36BE57AF2FD2A7CE1F17D7A4FF79D630D0D8CB";
     const string CityLoginOwner = "B9EA9EDFF73D9CE46A58514A4A029AC46FDF81F3C24ADEAA419C66A8435DECF3";
     static readonly VerifiedProviderCombination[] VerifiedProviderCombinations = [
+        // Terraria 1.4.6.2, OTAPI.USP 1.2.1. Both private providers were
+        // exercised together with the actual module loader on this payload.
+        new("A5CCEF98F8509E1AEAC5F993151D31EA7AB4109977FCD9A9F5CF4FA71E21DA7E", [
+            new("TShockAPI", GuardedDisconnectOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", LoggedInTitleOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
         // r89: opt-in permissions for authenticated players.
         new("DA5AD21DC2DE58F8FF550FB479B9BFEEAF19BFE83567BE005AC80E13D8FBB1A3", [
             new("TShockAPI", NativePasswordPromptOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),

@@ -180,7 +180,7 @@ public sealed partial class SharedRuntime {
         }
         return result.ToArray();
     }
-    void MaterializeSupport(string directory, string serverRoot, SelectionDocument selection, PreparedPlugin[] plugins, List<RuntimeFile> files) {
+    void PlanSupport(string serverRoot, SelectionDocument selection, PreparedPlugin[] plugins, List<CodeFile> files) {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in selection.Support ?? []) {
             ValidateLeaf(file.Module); ValidateHash(file.OwnerSha256); ValidateRelative(file.Path);
@@ -199,8 +199,10 @@ public sealed partial class SharedRuntime {
                 Verify(currentOwner, owner.Artifact.Bytes, owner.Artifact.Sha256);
             }
             // UTSL rewrites dependencies.json and may restore support: every support file is a private copy.
-            files.Add(Materialize(directory, new(relative, SupportObject(file), file.Bytes, file.Sha256, false)));
+            files.Add(new(relative, SupportObject(file), file.Bytes, file.Sha256, false));
         }
+    }
+    static void CheckSupport(string directory, SelectionDocument selection, PreparedPlugin[] plugins) {
         foreach (var plugin in plugins.Where(p => p.Metadata.Directory != null && p.Metadata.RequiresCore is null)) {
             string module = plugin.Metadata.Directory!;
             var support = (selection.Support ?? []).Where(f => f.Module == module).ToArray();
@@ -280,7 +282,7 @@ public sealed partial class SharedRuntime {
                         "5A443304C68C97F2ABAD251DA1688EF5EB62D1F36B515582DEC19E21A5F31794" or
                         CityNoSaveOwner or
                         City1462Owner or
-                        CityLoginOwner or VerifiedAdmissionOwner or WorldRefreshOwner or NativePasswordPromptOwner or
+                        CityLoginOwner or VerifiedAdmissionOwner or WorldRefreshOwner or NativePasswordPromptOwner or GuardedDisconnectOwner or
                         "045B13ED39F4F7D0D8E891E1EDC523E09AD58E43DEB4E15BD476FB552A8A030E" or
                         "781A83BC49508CF568528303759E2990426443C56CC5665647BB0590C249A48F")
                     && plugins.Any(p => p.Artifact.Sha256 is

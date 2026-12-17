@@ -3,6 +3,47 @@ using UTSLManager;
 namespace RuntimeChecks;
 static class LayoutScenarios {
     public static async Task Run(Evidence e, string output, string package, string v1, string v2) {
+        await e.Scenario("layout/simple-two-servers", () => {
+            string old = Path.Combine(output, "simple-old"), target = Path.Combine(output, "simple-new");
+            Directory.CreateDirectory(Path.Combine(old, "依赖"));
+            var f = new ServerFixture(old, package);
+            var a = f.Import(v1);
+            foreach (var p in f.Profiles) {
+                f.Runtime.SaveSelection(p, new(true, [a], new EngineLibrary(f.Workspace).Import(p).Revision));
+                f.Runtime.EnableNamedSandboxes(p);
+                f.Runtime.Prepare(p);
+            }
+            Directory.CreateDirectory(Path.Combine(target, "依赖"));
+            Json.Save(Path.Combine(target, "依赖", "layout-v3.json"), new { schema = 3 });
+            var dest = new Workspace(target);
+            f.Runtime.CopyStoppedTo(dest);
+            var runtime = new SharedRuntime(dest);
+            e.Require("simple/profile-ids", dest.Load().Select(p => p.Id).SequenceEqual(f.Profiles.Select(p => p.Id)));
+            e.Check("simple/no-legacy-index", dest.Data == Workspace.DataDirectory(target) &&
+                Directory.Exists(Path.Combine(target, "服务器配置", "地图")) && !Directory.Exists(Path.Combine(target, "启动沙箱"))
+                && !Directory.Exists(Path.Combine(target, "服务器配置", "Server")) && !Directory.EnumerateFileSystemEntries(dest.Sandboxes).Any());
+            foreach (var p in dest.Load()) {
+                runtime.EnableNamedSandboxes(p);
+                var first = runtime.Prepare(p);
+                string source = dest.ServerDirectory(p);
+                e.Check("simple/empty-directories-" + p.Id, !Directory.Exists(Path.Combine(source, "dumps")) &&
+                    !Directory.Exists(Path.Combine(source, "Core")) && Directory.Exists(Path.Combine(first.Directory, "dumps")));
+                File.WriteAllText(Path.Combine(first.Directory, "dumps", "kept.txt"), p.Id);
+                File.WriteAllText(Path.Combine(source, "config", "edit.txt"), "new");
+                e.Check("simple/reuse-" + p.Id, runtime.Prepare(p).GenerationId == first.GenerationId);
+                var b = runtime.Import([v2]).Single();
+                runtime.SaveSelection(p, runtime.GetSelection(p) with { Plugins = [b] });
+                var second = runtime.Prepare(p);
+                e.Check("simple/changed-plugin-rotates-" + p.Id, second.GenerationId != first.GenerationId &&
+                    File.ReadAllText(Path.Combine(second.Directory, "dumps", "kept.txt")) == p.Id &&
+                    File.ReadAllText(Path.Combine(second.Directory, "config", "edit.txt")) == "new");
+                File.WriteAllText(Path.Combine(second.Directory, "unknown.txt"), "keep");
+                e.Check("simple/no-reuse-unknown-" + p.Id, Helpers.Rejected(() => runtime.Prepare(p), out _));
+            }
+            e.Check("simple/original-preserved", f.Profiles.All(p => File.Exists(f.Workspace.ServerExecutable(p))));
+            e.Check("simple/nonempty-rejected", Helpers.Rejected(() => f.Runtime.CopyStoppedTo(dest), out _));
+            return Task.CompletedTask;
+        });
         await e.Scenario("layout/shared-world-name-conflict", () => {
             var f = new ServerFixture(Path.Combine(output, "layout-conflict"), package);
             foreach (int i in new[] { 0, 1 }) File.WriteAllText(Path.Combine(f.Source(i), "world", "duplicate.wld"), "server-" + i);

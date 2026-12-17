@@ -59,7 +59,7 @@ public static class CompactMigration {
         Directory.Move(staging, target);
     }
 
-    static void CopyTree(string source, string target, string[]? excluded = null) {
+    internal static void CopyTree(string source, string target, string[]? excluded = null) {
         Workspace.EnsureNoLinks(source);
         if (!Directory.Exists(source)) return;
         Directory.CreateDirectory(target);

@@ -115,11 +115,16 @@ public sealed partial class SharedRuntime {
         var paths = new SandboxPaths(current, previous, pending, index, state);
         CheckSandboxSlot(profile, source, current, state.Current);
         CheckSandboxSlot(profile, source, previous, state.Previous);
+        if (workspace.Simple && state.Current != null) return paths;
+        StartPending(profile, source, generation, paths);
+        return paths;
+    }
+    void StartPending(ServerProfile profile, string source, string generation, SandboxPaths paths) {
+        string current = paths.Current, pending = paths.Pending;
         CreateDirectory(Path.GetDirectoryName(current)!);
         CreateDirectory(pending);
         // An occupied pending slot is never reused, even if preparation was interrupted.
         WriteNewJson(Safe(pending, "prepare-intent.json"), new { schema = 1, workspace = workspace.Root, profile.Id, profile.Folder, source, generation });
-        return paths;
     }
     void CheckSandboxSlot(ServerProfile profile, string source, string path, SandboxOwner? owner) {
         if (owner is null) {
@@ -253,7 +258,7 @@ public sealed partial class SharedRuntime {
                 bool world = workspace.SharedWorlds && (relative.Equals("Worlds", StringComparison.OrdinalIgnoreCase)
                     || relative.Equals("world", StringComparison.OrdinalIgnoreCase) || relative.Equals("Core/Worlds", StringComparison.OrdinalIgnoreCase)
                     || relative.Equals("Core/world", StringComparison.OrdinalIgnoreCase) || relative.Equals("lib/Saves/Worlds", StringComparison.OrdinalIgnoreCase));
-                string target = world ? workspace.Worlds : Safe(source, relative);
+                string target = world ? workspace.Worlds : PersistentTarget(profile, source, relative);
                 if (mapping.Mode != "junction-server-persistent" || !SamePath(mapping.Target, target)
                     || !expectedLinks.Add(relative) || !links.TryGetValue(relative, out string? actual) || !SamePath(actual, target))
                     throw new IOException("BLOCKED_SANDBOX_MAPPING");

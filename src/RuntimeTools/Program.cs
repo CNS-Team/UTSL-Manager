@@ -70,6 +70,25 @@ try {
             } catch (System.ComponentModel.Win32Exception) { } catch (InvalidOperationException) { }
         }
     }
+    if (args[1] == "simple-copy" && args.Length == 3) {
+        RequireOffline();
+        if (!File.Exists(Path.Combine(args[2], "依赖", "layout-v3.json"))) throw new IOException("需要新版空安装包");
+        runtime.CopyStoppedTo(new Workspace(args[2]));
+        Console.WriteLine("LAYOUT_COPIED_STOPPED");
+        return 0;
+    }
+    if (args[1] == "simple-prepare" && args.Length == 2) {
+        using var owner = new FileStream(Path.Combine(workspace.Data, "host.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        RequireOffline();
+        if (!workspace.Simple) throw new IOException("不是新版目录");
+        foreach (var targetProfile in workspace.Load()) {
+            if (!runtime.GetSelection(targetProfile).Enabled) continue;
+            if (workspace.SharedWorlds) ManagedWorlds.Validate(workspace, targetProfile);
+            if (!runtime.NamedSandboxesEnabled(targetProfile)) runtime.EnableNamedSandboxes(targetProfile);
+            Console.WriteLine($"{targetProfile.Id} {runtime.Prepare(targetProfile).GenerationId}");
+        }
+        return 0;
+    }
     if (args[1] == "verify-layout" && args.Length == 2) {
         using var owner = new FileStream(Path.Combine(workspace.Data, "host.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         RequireOffline();

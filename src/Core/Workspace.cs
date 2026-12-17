@@ -6,19 +6,21 @@ public sealed class Workspace {
     readonly object auditGate = new();
     public string Root { get; }
     public bool Compact { get; }
+    public bool Simple { get; }
+    static bool IsSimple(string root) => File.Exists(Path.Combine(root, "依赖", "layout-v3.json"));
     public string Dependencies => Compact ? Path.Combine(Root, "依赖") : Root;
     public string Settings => Compact ? Path.Combine(Root, "服务器配置") : Root;
-    public string Sandboxes => Compact ? Path.Combine(Root, "启动沙箱") : Path.Combine(Root, "Core", "Runtime");
-    public string Servers => Path.Combine(Settings, "Server");
-    public string Worlds => Path.Combine(Servers, "World");
+    public string Sandboxes => Simple ? Path.Combine(Dependencies, "Sandboxes") : Compact ? Path.Combine(Root, "启动沙箱") : Path.Combine(Root, "Core", "Runtime");
+    public string Servers => Simple ? Settings : Path.Combine(Settings, "Server");
+    public string Worlds => Path.Combine(Servers, Simple ? "地图" : "World");
     public bool SharedWorlds => File.Exists(Path.Combine(Data, "shared-worlds.json"));
     public string RuntimeRoot(ServerProfile profile) => Under(Sandboxes, profile.Folder);
     public string Library => Path.Combine(Root, "Plugins");
     internal string LibraryRoot => Compact ? Dependencies : Data;
-    public string Data => Path.Combine(Settings, "Data");
-    public static string DataDirectory(string root) => Directory.Exists(Path.Combine(root, "依赖"))
+    public string Data => Simple ? Path.Combine(Dependencies, "ManagerData") : Path.Combine(Settings, "Data");
+    public static string DataDirectory(string root) => IsSimple(root) ? Path.Combine(root, "依赖", "ManagerData") : Directory.Exists(Path.Combine(root, "依赖"))
         ? Path.Combine(root, "服务器配置", "Data") : Path.Combine(root, "Data");
-    public string Backups => Path.Combine(Settings, "Backups");
+    public string Backups => Simple ? Path.Combine(Root, "备份") : Path.Combine(Settings, "Backups");
     public string Maps => Worlds;
     public string App => Path.Combine(Dependencies, "App");
     public string Pipe => "UTSL_Manager_" + Hashes.RootId(Root);
@@ -34,6 +36,15 @@ public sealed class Workspace {
     public Workspace(string root) {
         Root = Path.GetFullPath(root);
         Compact = Directory.Exists(Path.Combine(Root, "依赖"));
+        Simple = Compact && IsSimple(Root);
+        if (Simple) {
+            string marker = Under(Dependencies, "layout-v3.json");
+            using var layout = JsonDocument.Parse(File.ReadAllText(marker));
+            if (layout.RootElement.GetProperty("schema").GetInt32() != 3 ||
+                Directory.Exists(Path.Combine(Settings, "Server")) || Directory.Exists(Path.Combine(Settings, "Data"))
+                || Directory.Exists(Path.Combine(Root, "启动沙箱")))
+                throw new IOException("新版目录与旧版冲突，请从停服备份迁移到空的新包。");
+        }
         if (Compact && (Directory.Exists(Path.Combine(Root, "Server")) || File.Exists(Path.Combine(Root, "Data", "servers.json"))))
             throw new IOException("检测到两套服务器配置，请先完成目录迁移。");
         if (Compact) {
@@ -71,6 +82,12 @@ public sealed class Workspace {
     public string ServerDirectory(ServerProfile profile) {
         if(profile.ExistingDirectory is not {} existing) {
             string current = Under(Servers, profile.Folder);
+            if (Simple) {
+                if (!Path.GetDirectoryName(current)!.Equals(Servers, StringComparison.OrdinalIgnoreCase)
+                    || current.Equals(Worlds, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("无效的服务器目录");
+                return current;
+            }
             string legacy = Under(Path.Combine(Root, "Servers"), profile.Folder);
             return !Directory.Exists(current) && Directory.Exists(legacy) ? legacy : current;
         }
