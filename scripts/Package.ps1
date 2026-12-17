@@ -8,17 +8,30 @@ $appRelative='依赖/App'
 $app=Join-Path $destination $appRelative
 $launcherName='UTSL-Manager.exe'
 $runtimeSources=[ordered]@{}
-foreach ($component in 'UnifierTSL','OTAPI.UnifiedServerProcess') {
+$terraria='1.4.6.2'
+foreach ($component in 'UnifierTSL','OTAPI.UnifiedServerProcess','MapStudio') {
     $modulePath="external/$component"
     $commit=git -C $root rev-parse "HEAD:$modulePath"
     $checkedOut=git -C (Join-Path $root $modulePath) rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[a-f0-9]{40}$' -or $commit -ne $checkedOut) {
         throw "Initialize the pinned $component submodule before packaging."
     }
-    $runtimeSources[$component]=[ordered]@{repository="https://github.com/Pigeon-X/$component";commit=$commit;terraria='1.4.6.2'}
+    if ($component -eq 'MapStudio') {
+        $mapCommit=$commit
+        continue
+    }
+    $runtimeSources[$component]=[ordered]@{repository="https://github.com/Pigeon-X/$component";commit=$commit;terraria=$terraria}
 }
 $launcher=Join-Path $destination $launcherName
 $map=Join-Path $root 'external/MapStudio'
+$lock=Get-Content (Join-Path $map 'dependency-manifest.json') -Raw|ConvertFrom-Json
+$catalog=Get-Content (Join-Path $map "assets/seeds/engine-$terraria.json") -Raw|ConvertFrom-Json
+$otapi=@($lock.engine | Where-Object path -eq 'engine/OTAPI.dll')
+if ($otapi.Count -ne 1 -or $catalog.engineVersion -ne $terraria -or
+    $catalog.engineSha256 -notmatch '^[a-f0-9]{64}$' -or $catalog.engineSha256 -ne $otapi[0].sha256) {
+    throw "MapStudio seed catalog and OTAPI dependency lock must match Terraria $terraria."
+}
+$mapEngine=[ordered]@{repository='https://github.com/CNS-Team/UTSL-MapStudio';terraria=$terraria;otapiSha256=$catalog.engineSha256}
 & (Join-Path $map 'scripts/Import-Dependencies.ps1') -EngineSource (Join-Path $MapDependencyRoot 'engine') -TEditSource (Join-Path $MapDependencyRoot 'lib/TEdit')|Format-List
 & (Join-Path $PSScriptRoot 'Build.ps1')
 & dotnet build (Join-Path $map 'src/Generator/Generator.csproj') -c Release -o (Join-Path $root 'out/map-app') --nologo
@@ -29,7 +42,6 @@ New-Item -ItemType Directory -Path $destination|Out-Null
 foreach($folder in @('依赖/Core/Engines','Plugins','服务器配置/Server/World','服务器配置/Backups','服务器配置/Data','启动沙箱')){New-Item -ItemType Directory -Path (Join-Path $destination $folder) -Force|Out-Null}
 foreach($folder in @('manager','host','mapstudio/app','mapstudio/worker','mapstudio/engine','mapstudio/lib/TEdit','licenses')){New-Item -ItemType Directory -Path (Join-Path $app $folder) -Force|Out-Null}
 foreach($pair in @(@('out/manager','manager'),@('out/host','host'),@('out/map-app','mapstudio/app'),@('out/map-worker','mapstudio/worker'))){Get-ChildItem -LiteralPath (Join-Path $root $pair[0])|Copy-Item -Destination (Join-Path $app $pair[1]) -Recurse}
-$lock=Get-Content (Join-Path $map 'dependency-manifest.json') -Raw|ConvertFrom-Json
 foreach($file in @($lock.engine)+@($lock.tedit)){$source=Join-Path $map $file.path;$target=Join-Path $app ('mapstudio/'+$file.path);Copy-Item -LiteralPath $source -Destination $target;if((Get-FileHash -LiteralPath $target).Hash -ne $file.sha256){throw 'Packaged dependency hash mismatch'}}
 Copy-Item -LiteralPath (Join-Path $map 'LICENSE') -Destination (Join-Path $app 'licenses/MapStudio-GPL-3.0.txt')
 Copy-Item -LiteralPath (Join-Path $map 'THIRD-PARTY-NOTICES.md') -Destination (Join-Path $app 'licenses/MapStudio-THIRD-PARTY-NOTICES.md')
@@ -57,5 +69,5 @@ $forbidden = @(Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object {
 })
 if($forbidden.Count){throw ('Runtime package must contain product code only, no scripts/test tools: '+($forbidden.Name -join ', '))}
 $facts=@(Get-ChildItem -LiteralPath $app -Recurse -File|ForEach-Object{[ordered]@{path=[IO.Path]::GetRelativePath($destination,$_.FullName);bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}})+@([ordered]@{path=$launcherName;bytes=(Get-Item -LiteralPath $launcher).Length;sha256=(Get-FileHash -LiteralPath $launcher).Hash})
-[ordered]@{at=(Get-Date -Format o);version='0.2.1';source=(git -C $root rev-parse HEAD 2>$null);runtimeSources=$runtimeSources;mapSource=(git -C $map rev-parse HEAD);scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
+[ordered]@{at=(Get-Date -Format o);version='0.2.2';source=(git -C $root rev-parse HEAD 2>$null);runtimeSources=$runtimeSources;mapSource=$mapCommit;mapEngine=$mapEngine;scope='local package; no servers imported or started';files=@($facts)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $app 'package-manifest.json') -Encoding utf8
 Get-Item -LiteralPath $launcher|Select-Object FullName,Length

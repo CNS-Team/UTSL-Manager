@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.2.1-7957D5" alt="Version 0.2.1">
+  <img src="https://img.shields.io/badge/version-0.2.2-7957D5" alt="Version 0.2.2">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/UI-Avalonia%2012.1-8A2BE2" alt="Avalonia 12.1">
@@ -39,7 +39,7 @@ UTSL-Manager 用一个暗色桌面窗口管理多套 UTSL 服务器，集中查�
 | 仓库内容 | 说明 |
 | --- | --- |
 | 公开源码 | 管理器、Host 后台、共享运行库、测试与文档 |
-| 地图工坊 | 锁定 UTSL-MapStudio 子模块，独立维护、嵌入使用 |
+| 地图工坊 | 内置 UTSL-MapStudio 2.0.1，支持 Terraria 1.4.6.2、世界格式 329 和 38 项种子特性 |
 | 构建方式 | 本地构建与打包；CI 仅验证公开源码和编译 |
 | 数据边界 | 世界、账号、数据库、日志、私人配置和令牌不进入 Git |
 
@@ -136,6 +136,8 @@ git clone --recurse-submodules https://github.com/CNS-Team/UTSL-Manager.git
 cd UTSL-Manager
 ./scripts/Build.ps1
 ```
+
+三个子模块都跟踪各自的 `main`，构建以管理器记录的具体提交为准。更新现有源码后运行 `git submodule update --init --recursive`。打包会核对 [UnifierTSL](https://github.com/Pigeon-X/UnifierTSL)、[OTAPI](https://github.com/Pigeon-X/OTAPI.UnifiedServerProcess) 和 [地图工坊](https://github.com/CNS-Team/UTSL-MapStudio) 的检出提交，并校验工坊种子清单与 OTAPI 文件摘要。可在包内 `依赖/App/package-manifest.json` 查阅 `runtimeSources`、`mapSource` 和 `mapEngine`。
 
 完整地图包还需准备符合 [MapStudio 依赖清单](external/MapStudio/docs/DEPENDENCIES.md) 的本地合法输入，再打包到**不存在的新目录**：
 

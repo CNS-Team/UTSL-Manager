@@ -36,13 +36,14 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $fixture 'config') | Out-Null
     Set-Content -LiteralPath (Join-Path $fixture 'config/config.json') -Value '{"launcher":{"listenPort":29989}}' -Encoding utf8
     $uiEvidence = Join-Path $evidence 'ui'
-    $args = @('--ui-smoke', $uiEvidence, '--probe-package', $fixture, '--root', $package)
+    $args = @('--ui-smoke', $uiEvidence, '--probe-package', $fixture, '--root', $package, '--about-smoke')
     if ([bool]$RuntimePluginV1 -ne [bool]$RuntimePluginV2) { throw 'Both runtime fixture plugin versions are required.' }
     if ($RuntimePluginV1) { $args += @('--runtime-library-smoke','--runtime-plugin-v1',[IO.Path]::GetFullPath($RuntimePluginV1),'--runtime-plugin-v2',[IO.Path]::GetFullPath($RuntimePluginV2)) }
     if ($SoftwareRendering) { $args += '--software-rendering' }
     if ($Panorama) { $args += @('--panorama', [IO.Path]::GetFullPath($Panorama)) }
     $launch = [Diagnostics.ProcessStartInfo]::new((Join-Path $package 'UTSL-Manager.exe'))
     $launch.UseShellExecute = $false
+    $launch.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
     foreach ($argument in $args) { $launch.ArgumentList.Add($argument) }
     $process = [Diagnostics.Process]::Start($launch)
     $process.WaitForExit()

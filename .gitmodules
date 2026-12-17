@@ -1,9 +1,12 @@
 [submodule "external/MapStudio"]
 	path = external/MapStudio
 	url = https://github.com/CNS-Team/UTSL-MapStudio.git
+	branch = main
 [submodule "external/OTAPI.UnifiedServerProcess"]
 	path = external/OTAPI.UnifiedServerProcess
 	url = https://github.com/Pigeon-X/OTAPI.UnifiedServerProcess.git
+	branch = main
 [submodule "external/UnifierTSL"]
 	path = external/UnifierTSL
 	url = https://github.com/Pigeon-X/UnifierTSL.git
+	branch = main

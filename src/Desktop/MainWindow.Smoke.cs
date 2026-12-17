@@ -160,7 +160,12 @@ public sealed partial class MainWindow {
             }
             var create=typeof(StudioWindow).GetMethod("CreateSeedsWindow",BindingFlags.Instance|BindingFlags.NonPublic)!;
             var seedWindow=(Window)create.Invoke(controller,null)!;var dialog=seedWindow.ShowDialog(this);await Task.Delay(250);
-            Check("embedded-seed-dialog-actual-owner",seedWindow.Owner==this&&seedWindow.GetVisualDescendants().OfType<CheckBox>().Count()==46);seedWindow.Close();await dialog;
+            Check("embedded-seed-dialog-actual-owner", seedWindow.Owner == this);
+            var catalog = ThreeWorlds.Live.SeedCatalog.Current;
+            var boxes = seedWindow.GetVisualDescendants().OfType<CheckBox>().ToArray();
+            Check("embedded-seed-dialog-options", boxes.Length == catalog.NativeSeeds.Length + catalog.Traits.Length &&
+                boxes.Any(box => box.Content?.ToString() == "更多蜘蛛洞"));
+            seedWindow.Close(); await dialog;
             var mapWasBusy=studio.IsBusy;ServersNav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check("switching-away-keeps-map-workspace",studio!=null&&studio.IsBusy==mapWasBusy&&ServersPage.IsVisible);
             if(Program.Args.Contains("--about-smoke")){
                 AboutClick(null,new RoutedEventArgs());
@@ -169,7 +174,8 @@ public sealed partial class MainWindow {
                 Check("about-dialog-opens",aboutOpened);
                 if(about!=null){
                     var aboutText=about.GetVisualDescendants().OfType<TextBlock>().Select(text=>text.Text??"").ToArray();
-                    Check("about-version-display",aboutText.Contains("v0.2"));
+                    Check("about-version-display",aboutText.Contains("v" + typeof(MainWindow).Assembly.GetName().Version?.ToString(3)));
+                    Check("about-map-engine",aboutText.Contains("CNS-Team/UTSL-MapStudio · Terraria 1.4.6.2"));
                     Check("about-author-label",aboutText.Contains("作者")&&aboutText.Contains("流光-Pigeon-X"));
                     Check("about-team-label",aboutText.Contains("开发团队")&&aboutText.Contains("流光工作室"));
                     Check("about-no-legacy-signature-label",!aboutText.Contains("署名"));

@@ -176,7 +176,7 @@ public sealed partial class MainWindow : Window {
     static string DisplayVersion {
         get {
             var version = typeof(MainWindow).Assembly.GetName().Version;
-            return version == null ? "0.2" : $"{version.Major}.{version.Minor}";
+            return version?.ToString(3) ?? "未知";
         }
     }
     async void AboutClick(object? s,RoutedEventArgs e) {
@@ -215,7 +215,7 @@ public sealed partial class MainWindow : Window {
         }
         Row("开发团队", "流光工作室");
         Row("作者", "流光-Pigeon-X");
-        Row("地图工坊", "CNS-Team/UTSL-MapStudio");
+        Row("地图工坊", $"CNS-Team/UTSL-MapStudio · Terraria {ThreeWorlds.Live.SeedCatalog.Current.EngineVersion}");
         Row("参考项目", "CNS-Team/PGame-TSManager");
         Row("许可证", "GPL-3.0；第三方组件保留原有许可");
         panel.Children.Add(details);
