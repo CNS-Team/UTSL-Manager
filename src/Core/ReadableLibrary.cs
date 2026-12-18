@@ -29,7 +29,11 @@ internal sealed class ReadableLibrary(string root) {
             var existing = entries.SingleOrDefault(e => e.Key == key);
             if (existing != null) {
                 if (existing.FileName != filename) throw new IOException("BLOCKED_LIBRARY_FILENAME_BINDING");
-                return Workspace.Under(root, existing.Folder + "/" + existing.FileName);
+                string reserved = Workspace.Under(root, existing.Folder);
+                Workspace.EnsureNoLinks(reserved);
+                if (!Directory.Exists(reserved)) Directory.CreateDirectory(reserved);
+                Workspace.EnsureNoLinks(reserved);
+                return Workspace.Under(reserved, existing.FileName);
             }
             string safe = string.Concat(label.Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_')).TrimEnd('.', ' ');
             if (safe.Length > 70) safe = safe[..70];

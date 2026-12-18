@@ -79,6 +79,12 @@ public sealed partial class SharedRuntime {
             new("TShockAPI", GuardedDisconnectOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
             new("CustomPlayer", LoggedInTitleOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
         ]),
+        // r103: Terraria 1.4.6.2, OTAPI.USP 1.2.1. Both private providers were
+        // exercised together with the actual module loader on this payload.
+        new("BA312ED986E05B368AB7C1551E53EB6AB342A1E7B02C8473F4A54B60D17CBB6C", [
+            new("TShockAPI", "A179CD0E2E9480585A9DF71D5EBDD113F0CFD0267DE4B6BF2C4708A51CA19FC4", "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", LoggedInTitleOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
         // r102: Terraria 1.4.6.2, OTAPI.USP 1.2.1. Both private providers were
         // exercised together with the actual module loader on this payload.
         new("0BD2AB4E3BD189B70D20E2643A2D567FD4557337BC6159C9D6326ACEE99E2DCA", [
