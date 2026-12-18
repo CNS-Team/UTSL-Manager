@@ -79,6 +79,12 @@ public sealed partial class SharedRuntime {
             new("TShockAPI", GuardedDisconnectOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
             new("CustomPlayer", LoggedInTitleOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
         ]),
+        // r105: 329 strike targets use separate NPC slot and generation bytes.
+        // Keep the r103 payload and both support trees pinned, with r103 still available for rollback.
+        new("BA312ED986E05B368AB7C1551E53EB6AB342A1E7B02C8473F4A54B60D17CBB6C", [
+            new("TShockAPI", "E0A9DB2C0FC2D9032418285ED1E7C81F77F72C555DE2ED0845962B6F3C681DD0", "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", LoggedInTitleOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
+        ]),
         // r103: Terraria 1.4.6.2, OTAPI.USP 1.2.1. Both private providers were
         // exercised together with the actual module loader on this payload.
         new("BA312ED986E05B368AB7C1551E53EB6AB342A1E7B02C8473F4A54B60D17CBB6C", [
