@@ -77,7 +77,14 @@ static class HostScenarios {
                 e.Require("grouped/stop-only-" + p.Id, stop.Ok && !original.Identity!.IsCurrent()
                     && siblings.All(s => s.Identity!.IsCurrent()), stop);
                 e.Require("grouped/start-one-" + p.Id, (await client.Send(new("start", p.Id))).Ok);
-                before = (await Helpers.QueueIdle(client)).Servers!;
+                // A single-server start can outlive the queue. Still require the same siblings
+                // and a live replacement, but observe the terminal state, not STARTING.
+                var started = System.Diagnostics.Stopwatch.StartNew();
+                do {
+                    before = (await Helpers.QueueIdle(client)).Servers!;
+                    if (!before.Any(s => s.Profile.Id == p.Id && s.State == "STARTING")) break;
+                    await Task.Delay(100);
+                } while (started.Elapsed < TimeSpan.FromSeconds(25));
                 e.Require("grouped/same-siblings-" + p.Id, before.All(s => s.State == "RUNNING" && s.Identity!.IsCurrent())
                     && siblings.All(old => old.Identity == before.Single(s => s.Profile.Id == old.Profile.Id).Identity), before);
             }
