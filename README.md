@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.4-7957D5" alt="Version 0.3.4">
+  <img src="https://img.shields.io/badge/version-0.3.5-7957D5" alt="Version 0.3.5">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/UI-Avalonia%2012.1-8A2BE2" alt="Avalonia 12.1">
@@ -131,6 +131,11 @@ UTSL-Manager/
 新包通过 `依赖/layout-v3.json` 识别。旧版继续使用原路径。升级前备份并关闭自启动，停服后退出界面和后台。用新版 Manager.RuntimeTools 对原目录执行 `simple-copy <新包目录>`。保留原安装作为回滚副本，新包就位后对最终路径执行 `simple-prepare`。先检查两服地图和各服插件，再启动。请勿复制旧沙箱、旧索引或手动覆盖插件库。
 
 `UTSL-Manager.exe` 负责界面，`UTSL-Manager.Host.exe` 负责后台管理，每服 `UnifierTSL.exe` 负责实际游戏。三个世界属于同一 UTSL 进程；沙箱是运行目录隔离，不是针对恶意插件的权限隔离。
+
+### 0.3.5 双服账号服务
+
+- 更新 UnifierTSL 引用，登记通过真实模块加载测试的 TShockAPI 与 CustomPlayer 组合，保留旧版回退。
+- 启用双服账号服务前，先备份并在离线副本迁移 PGameAPI 配置。TShockAPI 负责登录、会话和 SSC，账号服务未就绪时拒绝新连接。
 
 ### 0.3.4 旧版 Core 目录兼容
 
