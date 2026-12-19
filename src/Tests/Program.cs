@@ -42,6 +42,24 @@ Check("config-port-read-without-edit", p1.Ports.SequenceEqual([29989]));
 Check("import-contained-root-rejected", Reject(() => workspace.Import(workspace.ServerDirectory(p1))));
 var client = new HostClient(workspace, Path.GetFullPath(args[1])); await client.EnsureStarted();
 Check("named-pipe-host-ping", (await client.Send(new("ping"))).Ok);
+// A busy library and desktop refreshes can hold all 16 IPC handlers at once.
+var pendingClients = new List<System.IO.Pipes.NamedPipeClientStream>();
+try {
+    for (int i = 0; i < 16; i++) {
+        var pending = new System.IO.Pipes.NamedPipeClientStream(".", workspace.Pipe, System.IO.Pipes.PipeDirection.InOut,
+            System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+        pendingClients.Add(pending);
+        await pending.ConnectAsync(3000);
+    }
+    var queued = client.Send(new("ping"), 5000);
+    await Task.Delay(150);
+    Check("ipc-at-capacity-waits", !queued.IsCompleted);
+    pendingClients[0].Dispose();
+    Check("ipc-reuses-released-slot", (await queued).Ok);
+} finally {
+    foreach (var pending in pendingClients) pending.Dispose();
+}
+Check("ipc-after-capacity-still-responsive", (await client.Send(new("ping"))).Ok);
 Check("host-no-autostart", (await client.Send(new("list"))).Servers!.All(s => s.Identity == null));
 async Task<Reply> Call(string action, string? id = null, string? value = null, string[]? files = null, ProcessIdentity? identity = null) {
     var reply = await client.Send(new(action, id, value, Files: files, Identity: identity), 30_000);

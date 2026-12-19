@@ -25,20 +25,33 @@ try {
     // The queue runs independently, so IPC and consoles stay responsive during loading.
     var autostart = await manager.Handle(new("autostart"));
     workspace.Audit("host-autostart-result", null, new { autostart.Ok, autostart.Message });
+    // Reserve capacity before creating a listener. Windows throws ERROR_PIPE_BUSY
+    // if all instances are still serving requests when the next listener is created.
+    const int capacity = 16;
+    var available = new SemaphoreSlim(capacity, capacity);
     while (true) {
-        var pipe = new NamedPipeServerStream(workspace.Pipe, PipeDirection.InOut, 16, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        await pipe.WaitForConnectionAsync();
+        await available.WaitAsync();
+        var pipe = new NamedPipeServerStream(workspace.Pipe, PipeDirection.InOut, capacity, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        try { await pipe.WaitForConnectionAsync(); }
+        catch (IOException) { pipe.Dispose(); available.Release(); continue; }
         _ = Task.Run(async () => {
-            using (pipe) using (var reader = new StreamReader(pipe, Encoding.UTF8, false, leaveOpen: true)) using (var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true }) {
+            try {
+                using var reader = new StreamReader(pipe, Encoding.UTF8, false, leaveOpen: true);
+                using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+                using var deadline = new CancellationTokenSource(10_000);
+                string? line = await reader.ReadLineAsync(deadline.Token);
+                if (line == null) return;
+                Reply reply;
                 try {
-                    using var deadline = new CancellationTokenSource(120_000);
-                    string line = await reader.ReadLineAsync(deadline.Token) ?? "";
                     if (line.Length > 1_000_000) throw new IOException("请求超长");
-                    var reply = await manager.Handle(Json.Decode<Request>(line));
-                    await writer.WriteLineAsync(Json.Encode(reply));
-                    if (reply.Message == "HOST_CAN_EXIT") Environment.Exit(0);
-                } catch (Exception e) { try { await writer.WriteLineAsync(Json.Encode(new Reply(false, e.Message))); } catch { } }
-            }
+                    reply = await manager.Handle(Json.Decode<Request>(line));
+                } catch (Exception e) { reply = new Reply(false, e.Message); }
+                using var send = new CancellationTokenSource(10_000);
+                await writer.WriteLineAsync(Json.Encode(reply).AsMemory(), send.Token);
+                if (reply.Message == "HOST_CAN_EXIT") Environment.Exit(0);
+            } catch (IOException) { /* The caller disconnected. */ }
+            catch (OperationCanceledException) { /* A client stopped sending or reading. */ }
+            finally { pipe.Dispose(); available.Release(); }
         });
     }
 } catch (Exception e) { File.AppendAllText(Path.Combine(workspace.Data, "host-error.log"), DateTimeOffset.Now + " " + e + Environment.NewLine); }
