@@ -380,10 +380,17 @@ sealed partial class ServerManager(Workspace workspace) {
                 } finally { gate.Release(); }
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                 timeout.CancelAfter(TimeSpan.FromSeconds(profile.StartupTimeoutSeconds));
+                int identityRetries = 0;
                 while (true) {
                     timeout.Token.ThrowIfCancellationRequested();
-                    if (!ReferenceEquals(session.Terminal, terminal) || !terminal.Identity.IsCurrent()
-                        || session.State is "STOPPING" or "STOP_TIMEOUT") throw new IOException("就绪前进程已退出或已请求停止，后续服未启动");
+                    if (!ReferenceEquals(session.Terminal, terminal) || session.State is "STOPPING" or "STOP_TIMEOUT" || terminal.Process.HasExited)
+                        throw new IOException("就绪前进程已退出或已请求停止，后续服未启动");
+                    // Windows may expose the PID before the executable path. Never accept a partial identity.
+                    if (!terminal.Identity.IsCurrent()) {
+                        if (++identityRetries > 10) throw new IOException("启动进程身份未能确认，后续服未启动");
+                        await Task.Delay(150, timeout.Token);
+                        continue;
+                    }
                     var check = await readiness.Check(timeout.Token);
                     timeout.Token.ThrowIfCancellationRequested();
                     session.Error = check.Detail;
