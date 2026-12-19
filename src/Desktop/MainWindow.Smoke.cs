@@ -188,6 +188,21 @@ public sealed partial class MainWindow {
             Check("embedded-seed-dialog-options", boxes.Length == catalog.NativeSeeds.Length + catalog.Traits.Length &&
                 boxes.Any(box => box.Content?.ToString() == "更多蜘蛛洞"));
             seedWindow.Close(); await dialog;
+            var layoutChoice = controller.FindControl<ComboBox>("LayoutChoice")!;
+            var originalLayout = layoutChoice.SelectedIndex;
+            layoutChoice.SelectedIndex = 3;
+            var seedPanel = controller.FindControl<Grid>("IndependentSeeds");
+            Check("embedded-three-seed-layout", layoutChoice.SelectedIndex == 3 && seedPanel?.IsVisible == true);
+            var preset = seedPanel?.GetVisualDescendants().OfType<Button>().SingleOrDefault(b => b.Content?.ToString() == "苍穹传说预设");
+            preset?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            string? Field(string name) => controller.FindControl<TextBox>(name)?.Text;
+            Check("embedded-three-seed-preset", preset != null &&
+                Field("WestName") == "苍穹圣域" && Field("WestSeed") == "05162021" &&
+                Field("WorldName") == "苍穹大陆" && Field("Seed") == "05162020" &&
+                Field("EastName") == "苍穹魔域" && Field("EastSeed") == "get fixed boi");
+            await Snap("06-embedded-three-seeds");
+            layoutChoice.SelectedIndex = originalLayout;
+            Check("embedded-three-seed-fields-collapse", seedPanel?.IsVisible == false);
             var mapWasBusy=studio.IsBusy;ServersNav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check("switching-away-keeps-map-workspace",studio!=null&&studio.IsBusy==mapWasBusy&&ServersPage.IsVisible);
             if(Program.Args.Contains("--about-smoke")){
                 AboutClick(null,new RoutedEventArgs());
