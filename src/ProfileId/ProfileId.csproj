@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>UTSL.ProfileId</AssemblyName>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 仅编译时共享校验规则。无需替换已安装的管理器或 Host。 -->
+    <Compile Include="../Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="ProfileId.Tests" />
+  </ItemGroup>
+</Project>
