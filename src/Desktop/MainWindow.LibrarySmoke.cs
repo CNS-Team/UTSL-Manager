@@ -55,6 +55,19 @@ public sealed partial class MainWindow {
             await Snap("library-current");
             ShowArchivedPlugins.IsChecked = true; Width = 1220; Height = 800; await Task.Delay(350);
             await Snap("library-history-minimum");
+            Check("live-maintenance-initially-collapsed", !AdvancedRuntime.IsExpanded && !LiveConfirm.IsVisible);
+            AdvancedRuntime.IsExpanded = true;
+            await Task.Delay(350);
+            LiveCheck.BringIntoView();
+            await Task.Delay(200);
+            Check("live-actions-rendered-inline", LiveCheck.IsEffectivelyVisible && LiveCheck.Bounds.Width > 0 &&
+                Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d && d.Windows.Count == 1);
+            ArtifactList.SelectedItem = artifactChoices.Single(c=>c.Artifact.Sha256==old.Sha256);
+            LiveCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Wait(()=>!libraryBusy && !string.IsNullOrEmpty(LiveDetail.Text));
+            Check("live-check-no-target-does-not-enable-confirm", !LiveConfirm.IsVisible && LiveDetail.Text?.Contains("没有符合条件")==true);
+            await Task.Delay(350);
+            await Snap("library-live-minimum");
             Check("minimum-toolbar-no-overlap", OrganizeLibraryButton.TranslatePoint(new Point(), this) is { } point
                 && point.X >= 0 && RestoreLibraryButton.TranslatePoint(new Point(RestoreLibraryButton.Bounds.Width, 0), this) is { } edge && edge.X <= Bounds.Width);
         } catch (Exception e) { checks.Add(new { name = "uncaught", pass = false, error = e.ToString() }); failed++; }

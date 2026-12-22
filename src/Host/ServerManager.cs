@@ -155,6 +155,7 @@ sealed partial class ServerManager(Workspace workspace) {
         }
     }
     public async Task<Reply> Handle(Request request) {
+        if (request.Action.StartsWith("live-", StringComparison.Ordinal)) return await MaintainPlugins(request);
         if (request.Action == "ping") return new(true, "后台就绪");
         if (request.Action == "list") return new(true, Servers: Snapshot(), StartupQueue: startupQueue, StopQueue: stopQueue);
         if (request.Action is "start" or "start-all" or "autostart") {

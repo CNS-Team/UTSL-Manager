@@ -1,0 +1,150 @@
+using System.IO.Pipes;
+using System.Text;
+
+namespace UTSLManager.Host;
+
+sealed partial class ServerManager {
+    sealed record Target(ServerProfile Profile, PluginPlan Plan, ProcessIdentity? Identity, LivePluginResponse Check);
+    sealed record Batch(string Id,long Until,List<Target> Targets);
+    Batch? preview;
+
+    static bool SameHash(string? a,string? b) => string.Equals(a??"",b??"",StringComparison.OrdinalIgnoreCase);
+
+    static async Task<LivePluginResponse> PluginRequest(Session session,ProcessIdentity identity,string action,string? value) {
+        if (session.Terminal?.Identity!=identity || !identity.IsCurrent() || session.WorldPipe==null || session.State!="RUNNING")
+            throw new IOException("实例正在切换或尚未就绪");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        var ct=timeout.Token;
+        using var pipe = new NamedPipeClientStream(".",session.WorldPipe,PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await pipe.ConnectAsync(3500,ct);
+        using var writer = new StreamWriter(pipe,new UTF8Encoding(false),leaveOpen:true) {AutoFlush=true};
+        using var reader = new StreamReader(pipe,Encoding.UTF8,false,leaveOpen:true);
+        await writer.WriteLineAsync(Json.Encode(new {Action=action,Value=value,Cursor=identity.Pid}).AsMemory(),ct);
+        var result=Json.Decode<LivePluginResponse>(await reader.ReadLineAsync(ct) ?? throw new IOException("未收到插件回执"));
+        if (session.Terminal?.Identity!=identity || !identity.IsCurrent()) throw new IOException("实例已变化，需重新核对实际版本");
+        if (!result.Ok) throw new IOException(string.IsNullOrWhiteSpace(result.Message) ? "此实例未支持在线插件管理，请安排维护" : result.Message);
+        return result;
+    }
+
+    async Task<Reply> MaintainPlugins(Request request) {
+        // Same ordering as the existing lifecycle queue. Never start a second terminal.
+        if (!startupGate.Wait(0)) return new(false,"启停或插件维护正在进行");
+        var held=new List<SemaphoreSlim>();
+        var lines=new List<string>();
+        string current="";
+        try {
+            if (stopQueue.Active || startupQueue.Active) return new(false,"请等待启停完成");
+            var runtime=new SharedRuntime(workspace);
+            var profiles=workspace.Load();
+            async Task<Session> GetSession(ServerProfile p) {
+                current=p.Name;
+                var gate=gates.GetOrAdd(p.Id,_=>new(1));
+                if (!await gate.WaitAsync(0)) throw new IOException("目标服维护中");
+                held.Add(gate);
+                return sessions.GetOrAdd(p.Id,_=>new());
+            }
+
+            if (request.Action is "live-status" or "live-enable" or "live-disable") {
+                var profile=profiles.Single(p=>p.Id==request.Id);
+                var session=await GetSession(profile);
+                if (request.Value!=null && request.Action=="live-status") {
+                    var artifact=Json.Decode<PluginArtifact>(request.Value);
+                    var last=runtime.LastPluginRecord(profile,artifact.Name);
+                    if (last!=null) lines.Add($"{last.Time:MM-dd HH:mm} · {last.Plan.Candidate.Name} · {last.Status} · {last.Message}");
+                }
+                if (session.Terminal==null && lines.Count!=0) return new(true,string.Join("\n",lines));
+                var identity=session.Terminal?.Identity ?? throw new IOException("请选择已运行的托管实例");
+                if (request.Identity!=identity) throw new IOException("实例已变化，请刷新");
+                var op=request.Action.Replace("live-","plugin-");
+                var state=await PluginRequest(session,identity,op,null);
+                lines.Insert(0,profile.Name+" · "+state.Message);
+                if (op!="plugin-status") workspace.Audit(op,profile.Id,new {identity.Pid});
+                return new(true,string.Join("\n",lines));
+            }
+
+            if (request.Action is "live-install" or "live-update") {
+                preview=null;
+                var artifact=Json.Decode<PluginArtifact>(request.Value ?? "");
+                bool install=request.Action=="live-install";
+                if(install && string.IsNullOrEmpty(request.Id)) throw new IOException("请选择安装目标");
+                string[] ids=runtime.PluginTargets(artifact,install ? request.Id : null);
+                var targets=new List<Target>();
+                foreach(var id in ids) {
+                    var profile=profiles.Single(p=>p.Id==id);
+                    var session=await GetSession(profile);
+                    var plan=runtime.PlanPlugin(profile,artifact);
+                    var identity=session.Terminal?.Identity;
+                    LivePluginResponse check;
+                    if(identity==null || session.Launch?.GenerationId is not {Length:>0} || plan.NeedsMaintenance) {
+                        check=new(true,"pending",identity==null ? "未运行，待手动选版" : "共享依赖或非沙箱实例，需手动维护");
+                    } else {
+                        check=await PluginRequest(session,identity,"plugin-check",plan.Source);
+                        if(!SameHash(check.Sha256,artifact.Sha256) || check.Status is not ("ready" or "pending" or "same"))
+                            throw new IOException("候选版本与插件库不一致");
+                        if(check.Status=="ready" && !SameHash(check.Previous,plan.Previous?.Sha256))
+                            throw new IOException("运行版和已保存选版不一致，请先核对");
+                    }
+                    targets.Add(new(profile,plan,identity,check));
+                    lines.Add($"{profile.Name} · {(check.Status=="pending" ? "仅暂存 · " : "")}{check.Message}");
+                }
+                preview=new(Guid.NewGuid().ToString("N"),Environment.TickCount64+240000,targets);
+                return new(true,string.Join("\n",lines),Path:preview.Id);
+            }
+
+            if (request.Action!="live-confirm" || preview is not { } batch || request.Value!=batch.Id || batch.Until<Environment.TickCount64)
+                return new(false,"预检已过期，请重新选择插件并检查");
+            preview=null;
+            foreach(var t in batch.Targets) {
+                var session=await GetSession(t.Profile);
+                if(session.Terminal?.Identity!=t.Identity || runtime.PlanPlugin(t.Profile,t.Plan.Candidate)!=t.Plan)
+                    throw new IOException("实例或插件选版已变化，请重新检查");
+            }
+            foreach(var t in batch.Targets) {
+                current=t.Profile.Name;
+                var session=sessions[t.Profile.Id];
+                if (stopQueue.Active) throw new IOException("已停止分发，存在停服请求");
+                var plan=t.Plan;
+                var item=plan.Candidate;
+                string status=t.Check.Status;
+                string message;
+                if(status=="pending") {
+                    message="已暂存，未切换 · "+t.Check.Message;
+                } else if(status=="same" && plan.Previous==item) {
+                    message="已是目标版本，跳过";
+                } else {
+                    var identity=t.Identity ?? throw new IOException("实例不可用");
+                    runtime.RecordPlugin(t.Profile,plan,"confirming","等待实例确认，勿重复初始化");
+                    try {
+                        var response=status=="same"
+                            ? await PluginRequest(session,identity,"plugin-status",item.Name)
+                            : await PluginRequest(session,identity,"plugin-apply",t.Check.Ticket);
+                        if(!SameHash(response.Sha256,item.Sha256)) throw new IOException("实例回执与选版不一致");
+                        runtime.CommitPlugin(t.Profile,plan);
+                    } catch (Exception e) {
+                        // Missing acknowledgement is not proof of failure. Reconcile via a read-only lookup.
+                        var seen=await PluginRequest(session,identity,"plugin-status",item.Name);
+                        if(!SameHash(seen.Sha256,item.Sha256)) {
+                            runtime.RecordPlugin(t.Profile,plan,"failed",e.Message);
+                            throw;
+                        }
+                        if(runtime.GetSelection(t.Profile).Plugins.All(x=>x!=item))
+                            runtime.CommitPlugin(t.Profile,plan);
+                    }
+                    message="已生效并保存下次启动版本";
+                    status="applied";
+                }
+                runtime.RecordPlugin(t.Profile,plan,status,message);
+                lines.Add(current+" · "+message);
+                workspace.Audit("live-plugin",t.Profile.Id,new {item.Name,item.Sha256,previous=plan.Previous?.Sha256,status});
+            }
+            return new(true,string.Join("\n",lines));
+        } catch (Exception e) {
+            lines.Add(current+" · 已停止后续操作 · "+e.Message);
+            return new(false,string.Join("\n",lines));
+        } finally {
+            foreach (var gate in held) gate.Release();
+            startupGate.Release();
+        }
+    }
+}

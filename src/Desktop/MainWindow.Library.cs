@@ -57,14 +57,17 @@ public sealed partial class MainWindow {
             title.Children.Add(new TextBlock { Text = row.Artifact.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             var version = new TextBlock { Text = row.Artifact.Version + (row.Archived ? " · 历史" : " · 当前"), Foreground = Brush.Parse("#B4C4F2"), FontSize = 11 };
             Grid.SetColumn(version, 1); title.Children.Add(version); info.Children.Add(title);
-            info.Children.Add(new TextBlock { Text = row.Artifact.FileName + "  ·  " + BytesLabel(row.Artifact.Bytes), Foreground = Brush.Parse("#989CAB"), FontSize = 10, TextTrimming = TextTrimming.CharacterEllipsis });
+            info.Children.Add(new TextBlock { Text = row.Artifact.FileName + "  ·  " + BytesLabel(row.Artifact.Bytes) + "  ·  " + row.Artifact.Sha256[..12], Foreground = Brush.Parse("#989CAB"), FontSize = 10, TextTrimming = TextTrimming.CharacterEllipsis });
             if (!row.Available) info.Children.Add(new TextBlock { Text = "此精确版本不在总库中，请重新收录或取消勾选", Foreground = Brush.Parse("#E7AB98"), FontSize = 10 });
             var toggle = new CheckBox { Content = info, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new(3,4) };
             toggle.Bind(ToggleButton.IsCheckedProperty, new Binding(nameof(ArtifactChoice.Selected)) { Source = row, Mode = BindingMode.TwoWay });
-            toggle.Bind(IsEnabledProperty, new Binding(nameof(ArtifactChoice.Editable)) { Source = row });
+            toggle.Bind(FocusableProperty, new Binding(nameof(ArtifactChoice.Editable)) { Source = row });
+            // During a run the checkbox is read-only. Pointer input selects its list row.
+            toggle.Bind(IsHitTestVisibleProperty, new Binding(nameof(ArtifactChoice.Editable)) { Source = row });
             ToolTip.SetTip(toggle, row.Artifact.FileName + "\n" + row.Artifact.Sha256);
             return toggle;
         });
+        ArtifactList.SelectionChanged += (_, _) => CancelPluginPreview();
         Closed += (_, _) => { catalogGeneration++; targetGeneration++; };
     }
     // HostClient serializes/deserializes IPC payloads on this worker as well.
@@ -95,6 +98,7 @@ public sealed partial class MainWindow {
         if (!libraryInitialized) return;
         bool writable = RuntimeWritable;
         bool idle = !libraryBusy && !libraryLoading && !runtimeLoading;
+        LivePluginTools.IsEnabled = idle;
         PluginTarget.IsEnabled = !libraryBusy;
         RuntimeEnabled.IsEnabled = writable;
         EngineVersion.IsEnabled = writable;
@@ -115,7 +119,7 @@ public sealed partial class MainWindow {
         RuntimeTargetStatus.Text = target == null ? "请选择目标服务器"
             : runtimeLoading ? "正在载入此服已保存的选择…"
             : !runtimeLoaded ? "配置未载入，操作不可用；请刷新重试"
-            : target.Identity != null || target.State != "STOPPED" ? StateName(target.State) + " · 配置只读，停止后可修改"
+            : target.Identity != null || target.State != "STOPPED" ? StateName(target.State) + " · 选版只读，在线更新见高级维护"
             : startupQueue?.Active == true || stopQueue?.Active == true ? "启停队列运行中 · 配置只读"
             : runtimeDirty ? "已停止 · 有未保存的更改"
             : "已停止 · 已载入保存的配置";
@@ -248,6 +252,7 @@ public sealed partial class MainWindow {
     }
     async void PluginTargetChanged(object? sender, SelectionChangedEventArgs e) {
         if (workspace == null || rebuilding || libraryBusy) return;
+        CancelPluginPreview();
         UpdateProfileNav();
         await LoadRuntimeTarget();
     }

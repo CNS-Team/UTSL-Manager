@@ -111,6 +111,20 @@
          <TextBlock x:Name="SelectionHint" TextWrapping="Wrap" Classes="muted" FontSize="11"/>
          <Expander x:Name="AdvancedRuntime" Header="高级维护 · 插件运行环境" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <StackPanel Spacing="10" Margin="0,8,0,0">
+            <StackPanel x:Name="LivePluginTools" Spacing="7">
+             <TextBlock Text="运行中维护插件" FontWeight="SemiBold"/>
+             <TextBlock Text="收录 DLL 后在左侧选中版本。更新默认逐服执行，历史版本也可用于回退。需停服的版本仅暂存。" Classes="muted" TextWrapping="Wrap" FontSize="11"/>
+             <Button x:Name="LiveCheck" Content="检查更新 · 所有已启用服" Tag="update" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="预览使用该插件的所有沙箱实例。确认后逐服切换，实际更新失败即停止后续分发。"/>
+             <Button Content="检查新增 · 仅此服" Tag="install" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="仅向上方选中的服务器添加尚未启用的插件。不改动其他服。"/>
+             <UniformGrid Columns="3">
+              <Button Content="状态" Tag="status" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="查询此服开关和已声明支持的插件。选中 DLL 时附最近处理结果。"/>
+              <Button Content="开启" Tag="enable" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="允许此服手动更新受支持的插件，不监视目录。"/>
+              <Button Content="关闭" Tag="disable" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="此服不再执行在线更新。已加载的插件继续运行。"/>
+             </UniformGrid>
+             <TextBlock x:Name="LiveDetail" TextWrapping="Wrap" FontSize="11" Foreground="#D6B37E"/>
+             <Button x:Name="LiveConfirm" Content="确认执行上述操作" IsVisible="False" Tag="confirm" Click="LivePluginClick" Classes="primary" HorizontalAlignment="Stretch" ToolTip.Tip="按上方预览执行。关闭维护页前无需取消，确认号自动过期。"/>
+            </StackPanel>
+            <Border Height="1" Background="#393B45"/>
            <CheckBox x:Name="RuntimeEnabled" Content="启用独立沙箱" IsCheckedChanged="RuntimeEnabledChanged"/>
            <TextBlock Text="开启后，保存的核心和插件将在下次启动时使用。关闭后沿用原服。" TextWrapping="Wrap" Classes="muted" FontSize="11"/>
            <TextBlock Text="核心与依赖" FontWeight="SemiBold"/>
