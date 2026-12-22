@@ -58,6 +58,28 @@ public sealed partial class SharedRuntime {
         }
     }
 
+    // Called by the host only while holding the stopped profile's lifecycle gate.
+    public void CheckStaged(ServerProfile profile,PluginPlan plan,bool apply=false) {
+        lock(Gate) {
+            using var lease=LockPluginLibrary();
+            var path=SelectionPath(profile);
+            if(profile.Id!=plan.ProfileId || LastPluginRecord(profile,plan.Candidate.Name) is not { Status:"pending" } last ||
+                last.Plan!=plan || Hashes.FileSha(path)!=plan.SelectionHash)
+                throw new IOException("暂存版本或选版已变更，请重新预检并暂存");
+            var old=ReadSelection(profile);
+            var before=old.Plugins.SingleOrDefault(a=>string.Equals(a.Name,plan.Candidate.Name,StringComparison.OrdinalIgnoreCase));
+            if(!old.Enabled || before!=plan.Previous) throw new IOException("原插件选版不符");
+            PluginArtifact[] selected=before==null ? [.. old.Plugins,plan.Candidate] :
+                old.Plugins.Select(a=>a==before ? plan.Candidate : a).ToArray();
+            ValidateSelection(selected);
+            if(PlanPlugins(selected).Single(a=>a.Artifact==plan.Candidate).Source!=plan.Source)
+                throw new IOException("插件库已变化，请重新预检");
+            if(!apply) return;
+            var support=PinSupport(profile,selected);
+            Json.Save(path,old with { Plugins=selected,Support=support });
+        }
+    }
+
     string RecordPath(ServerProfile profile,string name) {
         ValidateId(profile.Id);
         ValidateLeaf(name);

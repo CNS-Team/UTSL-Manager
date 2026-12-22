@@ -117,11 +117,12 @@
              <Button x:Name="LiveCheck" Content="检查更新 · 所有已启用服" Tag="update" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="预览使用该插件的所有沙箱实例。确认后逐服切换，实际更新失败即停止后续分发。"/>
              <Button Content="检查新增 · 仅此服" Tag="install" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="仅向上方选中的服务器添加尚未启用的插件。不改动其他服。"/>
              <UniformGrid Columns="3">
-              <Button Content="状态" Tag="status" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="查询此服开关和已声明支持的插件。选中 DLL 时附最近处理结果。"/>
+              <Button Content="插件状态" Tag="status" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="显示运行版本、在线交接能力或暂存原因。选中 DLL 时只查该项和最近处理结果。"/>
               <Button Content="开启" Tag="enable" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="允许此服手动更新受支持的插件，不监视目录。"/>
               <Button Content="关闭" Tag="disable" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="此服不再执行在线更新。已加载的插件继续运行。"/>
              </UniformGrid>
              <TextBlock x:Name="LiveDetail" TextWrapping="Wrap" FontSize="11" Foreground="#D6B37E"/>
+             <Button Content="核对暂存 · 仅此停服实例" Tag="staged" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="先正常停服，选中之前暂存的同一版本。核对后确认保存选版，下次启动加载。"/>
              <Button x:Name="LiveConfirm" Content="确认执行上述操作" IsVisible="False" Tag="confirm" Click="LivePluginClick" Classes="primary" HorizontalAlignment="Stretch" ToolTip.Tip="按上方预览执行。关闭维护页前无需取消，确认号自动过期。"/>
             </StackPanel>
             <Border Height="1" Background="#393B45"/>

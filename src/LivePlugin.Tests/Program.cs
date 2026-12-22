@@ -25,5 +25,19 @@ Ensure(runtime.GetSelection(profiles[0]).Plugins.Single()==two && runtime.GetSel
 bool stale=false;
 try { runtime.CommitPlugin(profiles[0],pending); } catch(IOException) {stale=true;}
 Ensure(stale,"stale selection rejected");
+void Reject(Action action,string label) {
+    try { action(); } catch(IOException) { Ensure(true,label);return; }
+    throw new Exception(label);
+}
+Reject(()=>runtime.CheckStaged(profiles[0],pending,true),"changed selection invalidates stage");
+var stage=runtime.PlanPlugin(profiles[2],two);
+Reject(()=>runtime.CheckStaged(profiles[2],stage,true),"cannot select without staging");
+runtime.RecordPlugin(profiles[2],stage,"pending","test");
+Reject(()=>runtime.CheckStaged(profiles[1],stage,true),"wrong server rejected");
+runtime.CheckStaged(profiles[2],stage);
+Ensure(runtime.GetSelection(profiles[2]).Plugins.Length==0,"preview does not install");
+runtime.CheckStaged(profiles[2],stage,true);
+Ensure(runtime.GetSelection(profiles[2]).Plugins.Single()==two,"staged install");
+Reject(()=>runtime.CheckStaged(profiles[2],stage,true),"stale replay rejected");
 runtime.CommitPlugin(profiles[0],runtime.PlanPlugin(profiles[0],one));
 Ensure(runtime.GetSelection(profiles[0]).Plugins.Single()==one,"restore archived version");

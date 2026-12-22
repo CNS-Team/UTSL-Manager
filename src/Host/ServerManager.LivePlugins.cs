@@ -48,8 +48,10 @@ sealed partial class ServerManager {
             if (request.Action is "live-status" or "live-enable" or "live-disable") {
                 var profile=profiles.Single(p=>p.Id==request.Id);
                 var session=await GetSession(profile);
+                string? selected=null;
                 if (request.Value!=null && request.Action=="live-status") {
                     var artifact=Json.Decode<PluginArtifact>(request.Value);
+                    selected=artifact.Name;
                     var last=runtime.LastPluginRecord(profile,artifact.Name);
                     if (last!=null) lines.Add($"{last.Time:MM-dd HH:mm} · {last.Plan.Candidate.Name} · {last.Status} · {last.Message}");
                 }
@@ -57,10 +59,23 @@ sealed partial class ServerManager {
                 var identity=session.Terminal?.Identity ?? throw new IOException("请选择已运行的托管实例");
                 if (request.Identity!=identity) throw new IOException("实例已变化，请刷新");
                 var op=request.Action.Replace("live-","plugin-");
-                var state=await PluginRequest(session,identity,op,null);
-                lines.Insert(0,profile.Name+" · "+state.Message);
+                var state=await PluginRequest(session,identity,op,selected);
+                lines.Insert(0,profile.Name+" · "+(selected==null ? "" : selected+" · ")+state.Message);
                 if (op!="plugin-status") workspace.Audit(op,profile.Id,new {identity.Pid});
                 return new(true,string.Join("\n",lines));
+            }
+
+            if(request.Action=="live-staged") {
+                preview=null;
+                var artifact=Json.Decode<PluginArtifact>(request.Value ?? "");
+                var profile=profiles.Single(p=>p.Id==request.Id);
+                var session=await GetSession(profile);
+                RequireStopped(profile,session);
+                var plan=runtime.PlanPlugin(profile,artifact);
+                runtime.CheckStaged(profile,plan);
+                preview=new(Guid.NewGuid().ToString("N"),Environment.TickCount64+240000,
+                    [new(profile,plan,session.Terminal?.Identity,new(true,"staged",""))]);
+                return new(true,$"{profile.Name} · 停服选版 · {artifact.Name} {plan.Previous?.Version??"新增"} → {artifact.Version} · 下次启动加载",Path:preview.Id);
             }
 
             if (request.Action is "live-install" or "live-update") {
@@ -108,7 +123,12 @@ sealed partial class ServerManager {
                 var item=plan.Candidate;
                 string status=t.Check.Status;
                 string message;
-                if(status=="pending") {
+                if(status=="staged") {
+                    RequireStopped(t.Profile,session);
+                    lock(filesGate) runtime.CheckStaged(t.Profile,plan,apply:true);
+                    message="已保存暂存选版，下次启动加载。请核对启动结果。";
+                    status="selected";
+                } else if(status=="pending") {
                     message="已暂存，未切换 · "+t.Check.Message;
                 } else if(status=="same" && plan.Previous==item) {
                     message="已是目标版本，跳过";

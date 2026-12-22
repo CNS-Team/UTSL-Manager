@@ -29,9 +29,9 @@ public sealed partial class MainWindow {
                 LibraryMessage("执行完毕，逐服结果见插件维护。");
                 return;
             }
-            if (action is "install" or "update") {
+            if (action is "install" or "update" or "staged") {
                 if(choice is not { Available:true }) throw new IOException("请先在左侧高亮选择已收录的 DLL 版本。");
-                if(action=="install" && target==null) throw new IOException("请选择安装目标服。");
+                if(action!="update" && target==null) throw new IOException("请选择安装目标服。");
                 var preview=await LibraryRequest(new("live-"+action,target?.Profile.Id,Json.Encode(choice.Artifact)),120_000);
                 if (ArtifactList.SelectedItem!=choice || RuntimeTarget?.Profile.Id!=target?.Profile.Id)
                     throw new IOException("预检时所选插件或服务器已变化，请重新检查。");
