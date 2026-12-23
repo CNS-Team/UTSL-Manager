@@ -252,6 +252,14 @@ public sealed partial class SharedRuntime {
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass, out FileStandardInfo info, int size);
 
+        public static bool HasOtherLinks(string path) {
+            if (!OperatingSystem.IsWindows()) return false;
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!GetFileInformationByHandleEx(handle, 1, out var info, Marshal.SizeOf<FileStandardInfo>()))
+                throw new IOException("无法检查硬链接：" + path);
+            return info.NumberOfLinks > 1;
+        }
+
         static bool UnlinkSharedImage(SafeFileHandle handle) {
             const int standardInfo = 1, dispositionEx = 21;
             const int delete = 1, posixSemantics = 2;

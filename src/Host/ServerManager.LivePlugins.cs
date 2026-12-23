@@ -78,12 +78,21 @@ sealed partial class ServerManager {
                 return new(true,$"{profile.Name} · 停服选版 · {artifact.Name} {plan.Previous?.Version??"新增"} → {artifact.Version} · 下次启动加载",Path:preview.Id);
             }
 
-            if (request.Action is "live-install" or "live-update") {
+            if (request.Action is "live-install" or "live-update" or "live-single" or "live-rollback" or "live-reload") {
                 preview=null;
                 var artifact=Json.Decode<PluginArtifact>(request.Value ?? "");
                 bool install=request.Action=="live-install";
                 if(install && string.IsNullOrEmpty(request.Id)) throw new IOException("请选择安装目标");
-                string[] ids=runtime.PluginTargets(artifact,install ? request.Id : null);
+                bool one=request.Action is "live-single" or "live-rollback" or "live-reload";
+                bool reload=request.Action=="live-reload";
+                var ids=runtime.PluginTargets(artifact,install ? request.Id : null);
+                if(one){
+                    if(request.Id==null || !ids.Contains(request.Id)) throw new IOException("此服没有启用该插件。");
+                    ids=[request.Id];
+                    var profile=profiles.Single(p=>p.Id==request.Id);
+                    if(request.Action=="live-rollback") artifact=runtime.PreviousPlugin(profile,artifact.Name);
+                    if(reload) artifact=runtime.GetSelection(profile).Plugins.Single(p=>p.Name==artifact.Name);
+                }
                 var targets=new List<Target>();
                 foreach(var id in ids) {
                     var profile=profiles.Single(p=>p.Id==id);
@@ -94,17 +103,20 @@ sealed partial class ServerManager {
                     if(identity==null || session.Launch?.GenerationId is not {Length:>0} || plan.NeedsMaintenance) {
                         check=new(true,"pending",identity==null ? "未运行，待手动选版" : "共享依赖或非沙箱实例，需手动维护");
                     } else {
-                        check=await PluginRequest(session,identity,"plugin-check",plan.Source);
+                        check=await PluginRequest(session,identity,reload ? "plugin-reload-check" : "plugin-check",plan.Source);
                         if(!SameHash(check.Sha256,artifact.Sha256) || check.Status is not ("ready" or "pending" or "same"))
                             throw new IOException("候选版本与插件库不一致");
                         if(check.Status=="ready" && !SameHash(check.Previous,plan.Previous?.Sha256))
                             throw new IOException("运行版和已保存选版不一致，请先核对");
                     }
+                    if(reload && (check.Status!="ready" || plan.Previous!=artifact))
+                        throw new IOException("仅支持重新初始化当前可在线交接的版本。"+check.Message);
+                    if(reload) check=check with {Message="重新初始化 · "+check.Message};
                     targets.Add(new(profile,plan,identity,check));
                     lines.Add($"{profile.Name} · {(check.Status=="pending" ? "仅暂存 · " : "")}{check.Message}");
                 }
                 preview=new(Guid.NewGuid().ToString("N"),Environment.TickCount64+240000,targets);
-                return new(true,string.Join("\n",lines),Path:preview.Id);
+                return new(true,string.Join("\n",lines),Path:preview.Id,Artifacts:[artifact]);
             }
 
             if (request.Action!="live-confirm" || preview is not { } batch || request.Value!=batch.Id || batch.Until<Environment.TickCount64)
@@ -143,6 +155,11 @@ sealed partial class ServerManager {
                         runtime.CommitPlugin(t.Profile,plan);
                     } catch (Exception e) {
                         // Missing acknowledgement is not proof of failure. Reconcile via a read-only lookup.
+                        if(status=="ready" && plan.Previous==item) {
+                            // A matching SHA cannot prove that a same-version reinitialization succeeded.
+                            runtime.RecordPlugin(t.Profile,plan,"unconfirmed",e.Message);
+                            throw;
+                        }
                         var seen=await PluginRequest(session,identity,"plugin-status",item.Name);
                         if(!SameHash(seen.Sha256,item.Sha256)) {
                             runtime.RecordPlugin(t.Profile,plan,"failed",e.Message);

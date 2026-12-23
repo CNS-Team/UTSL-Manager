@@ -277,6 +277,9 @@ public sealed partial class SharedRuntime {
             if (!immutable.ContainsKey(PluginKey(a))) throw new IOException("BLOCKED_LIBRARY_CURRENT_MISSING");
         var aliases = Directory.EnumerateFiles(workspace.Library, "*.dll").Select(path => (Path: path, Artifact: Describe(path))).ToArray();
         foreach (var alias in aliases)
+            if (recoveryAliases != null && !recoveryAliases.Contains(alias.Artifact) && !desired.Contains(alias.Artifact))
+                throw new IOException("BLOCKED_LIBRARY_PENDING_ALIAS_CHANGED: " + alias.Path);
+        foreach (var alias in aliases)
             if (!all.Any(a => a.Name == alias.Artifact.Name && a.Sha256 == alias.Artifact.Sha256))
                 throw new IOException("BLOCKED_LIBRARY_UNKNOWN_ALIAS: " + alias.Path);
         var archive = new ReadableLibrary(ArchiveDirectory);
@@ -297,7 +300,7 @@ public sealed partial class SharedRuntime {
             var expected = aliases.SingleOrDefault(p => p.Path.Equals(destination, StringComparison.OrdinalIgnoreCase));
             if (File.Exists(destination) && (expected.Path is null || Describe(destination) != expected.Artifact))
                 throw new IOException("BLOCKED_LIBRARY_ALIAS_CHANGED: " + destination);
-            if (!File.Exists(destination) || Hashes.FileSha(destination) != a.Sha256)
+            if (!File.Exists(destination) || Hashes.FileSha(destination) != a.Sha256 || SandboxSnapshot.HasOtherLinks(destination))
                 AtomicLibraryCopy(immutable[PluginKey(a)], destination, a, true);
             if (Describe(destination) != a) throw new IOException("BLOCKED_LIBRARY_CURRENT_SHA");
         }

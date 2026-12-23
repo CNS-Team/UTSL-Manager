@@ -413,7 +413,8 @@ public sealed partial class SharedRuntime(Workspace workspace) {
         while (File.Exists(visible) && Hashes.FileSha(visible) != artifact.Sha256)
             visible = Safe(workspace.Library, Path.GetFileNameWithoutExtension(artifact.FileName) + "-variant-" + variant++.ToString("D2") + ".dll");
         if (!File.Exists(visible)) {
-            if (!(OperatingSystem.IsWindows() && CreateHardLinkW(visible, source, IntPtr.Zero))) CopyVerified(source, visible, artifact.Bytes, artifact.Sha256);
+            // The visible drop directory must never share writable bytes with an active sandbox.
+            CopyVerified(source, visible, artifact.Bytes, artifact.Sha256);
             Verify(visible, artifact.Bytes, artifact.Sha256);
         }
     }

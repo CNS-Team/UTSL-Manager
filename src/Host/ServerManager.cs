@@ -217,6 +217,19 @@ sealed partial class ServerManager(Workspace workspace) {
                 return new(true, "已取消尚未提交的导入并保留失败记录；主库和各服选择未改变", Library: state);
             }
         }
+        if (request.Action == "shared-library-scan") {
+            if (!startupGate.Wait(0)) return new(false,"启停或插件维护中，请稍后扫描");
+            try {
+                if (stopQueue.Active || startupQueue.Active) return new(false,"启停中，请稍后扫描");
+                lock (filesGate) {
+                    preview=null;
+                    var (library, changes) = new SharedRuntime(workspace).ScanPluginDirectory();
+                    workspace.Audit("plugin-directory-scan", null, new {changes});
+                    return new(true, changes.Length==0 ? "没有新投放的 DLL。" :
+                        $"已收录 {changes.Length} 个变动，保留历史版本。尚未切换运行版。", Artifacts:changes, Library:library);
+                }
+            } finally { startupGate.Release(); }
+        }
         if (request.Action == "shared-library-import") {
             lock (filesGate) {
                 var library = new SharedRuntime(workspace);

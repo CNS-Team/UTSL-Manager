@@ -41,3 +41,32 @@ Ensure(runtime.GetSelection(profiles[2]).Plugins.Single()==two,"staged install")
 Reject(()=>runtime.CheckStaged(profiles[2],stage,true),"stale replay rejected");
 runtime.CommitPlugin(profiles[0],runtime.PlanPlugin(profiles[0],one));
 Ensure(runtime.GetSelection(profiles[0]).Plugins.Single()==one,"restore archived version");
+
+var selected=runtime.GetSelection(profiles[0]).Plugins.Single();
+var oldDrop=runtime.LibraryState().Current.Single();
+string drop=Path.Combine(ws.Library,oldDrop.FileName);
+var swap=oldDrop.Sha256==one.Sha256?two:one;
+var swapFile=swap==one ? args[0] : args[1];
+File.Copy(swapFile,drop,true);
+Reject(()=>runtime.OrganizeLibrary(),"background reconciliation does not adopt external changes");
+var scan=runtime.ScanPluginDirectory();
+Ensure(scan.Changes.Single()==swap,"scan identifies exact dropped version");
+Ensure(scan.Library.Current.Concat(scan.Library.Archived).Contains(oldDrop),"rollback bytes preserved");
+Ensure(runtime.GetSelection(profiles[0]).Plugins.Single()==selected,"scan leaves running selection untouched");
+Ensure(runtime.ScanPluginDirectory().Changes.Length==0,"no repeat update on unchanged files");
+var oldPlan=runtime.PlanPlugin(profiles[0],two);
+runtime.CommitPlugin(profiles[0],oldPlan);
+runtime.RecordPlugin(profiles[0],oldPlan,"applied","ok");
+Ensure(runtime.PreviousPlugin(profiles[0],two.Name)==one,"previous image belongs to selected instance");
+Reject(()=>runtime.PreviousPlugin(profiles[1],two.Name),"no cross-instance rollback");
+var pinned=runtime.GetSelection(profiles[0]).Plugins.Single();
+var alias=File.ReadAllBytes(drop);
+File.WriteAllText(drop,"incomplete");
+try { runtime.ScanPluginDirectory(); throw new Exception("invalid scan succeeded"); }
+catch(Exception ex) when (ex is IOException or BadImageFormatException) { }
+Ensure(runtime.GetSelection(profiles[0]).Plugins.Single()==pinned,"invalid drop keeps selection");
+File.WriteAllBytes(drop,alias);
+string extra=Path.Combine(ws.Library,Path.GetFileName(typeof(Workspace).Assembly.Location));
+File.Copy(typeof(Workspace).Assembly.Location,extra);
+Ensure(runtime.ScanPluginDirectory().Changes.Single().FileName==Path.GetFileName(extra),"new DLL indexed without installation");
+Ensure(runtime.GetSelection(profiles[0]).Plugins.Length==1,"addition requires a target");

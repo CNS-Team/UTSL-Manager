@@ -76,9 +76,10 @@
     </Grid>
     <Grid x:Name="PluginsPage" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14" Margin="26,22">
      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-      <StackPanel Spacing="5"><TextBlock Text="插件管理" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="选择目标服务器，勾选插件后保存。" Classes="muted" FontSize="11"/></StackPanel>
+      <StackPanel Spacing="5"><TextBlock Text="插件管理" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="投放到 Plugins 后扫描。运行中请用高级维护。" Classes="muted" FontSize="11"/></StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
        <Button x:Name="RefreshLibraryButton" Click="RefreshLibraryClick" Classes="icon" ToolTip.Tip="刷新总库及目标服已保存的选择"><LucideIcon Kind="RotateCw" Size="16"/></Button>
+       <Button x:Name="ScanDirectoryButton" Click="ScanDirectoryClick" Content="扫描目录" ToolTip.Tip="将 DLL 放入或覆盖总目录 Plugins 中的同名文件。扫描会保留历史版本，不会自动切换或停服。不要改动沙箱。"/>
        <Button x:Name="OrganizeLibraryButton" Click="OrganizeLibraryClick" Content="整理归档"/>
        <Button x:Name="RestoreLibraryButton" Click="RestoreLibraryClick" Content="设为当前版本" ToolTip.Tip="将列表中高亮的历史版本恢复到主库；不会自动改动运行中的沙箱"/>
        <Button x:Name="ImportSharedPluginsButton" Click="ImportSharedPluginsClick" Classes="primary"><StackPanel Orientation="Horizontal" Spacing="7"><LucideIcon Kind="Plus" Size="16"/><TextBlock Text="收录插件版本"/></StackPanel></Button>
@@ -113,9 +114,14 @@
           <StackPanel Spacing="10" Margin="0,8,0,0">
             <StackPanel x:Name="LivePluginTools" Spacing="7">
              <TextBlock Text="运行中维护插件" FontWeight="SemiBold"/>
-             <TextBlock Text="收录 DLL 后在左侧选中版本。更新默认逐服执行，历史版本也可用于回退。需停服的版本仅暂存。" Classes="muted" TextWrapping="Wrap" FontSize="11"/>
+             <TextBlock Text="左侧高亮选择版本。先预检再确认，不能在线交接的版本仅暂存。勾选框只修改停服后的选版。" Classes="muted" TextWrapping="Wrap" FontSize="11"/>
              <Button x:Name="LiveCheck" Content="检查更新 · 所有已启用服" Tag="update" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="预览使用该插件的所有沙箱实例。确认后逐服切换，实际更新失败即停止后续分发。"/>
-             <Button Content="检查新增 · 仅此服" Tag="install" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="仅向上方选中的服务器添加尚未启用的插件。不改动其他服。"/>
+             <UniformGrid Columns="2">
+              <Button Content="新增到此服" Tag="install" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="在所选服预检添加新插件，兼容时在线初始化。"/>
+              <Button Content="更新此服" Tag="single" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="仅将此服切换至选中版本。勾选查看历史可回退到指定版本。"/>
+              <Button Content="重载此服插件" Tag="reload" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="按插件名重新初始化此服正在运行的兼容版本，忽略左侧所选的版本号。"/>
+              <Button Content="回退此服上版" Tag="rollback" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="读取此服最近一次成功换版的前一版，预检后确认。不会恢复旧数据库或世界。"/>
+             </UniformGrid>
              <UniformGrid Columns="3">
               <Button Content="插件状态" Tag="status" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="显示运行版本、在线交接能力或暂存原因。选中 DLL 时只查该项和最近处理结果。"/>
               <Button Content="开启" Tag="enable" Click="LivePluginClick" HorizontalAlignment="Stretch" ToolTip.Tip="允许此服手动更新受支持的插件，不监视目录。"/>

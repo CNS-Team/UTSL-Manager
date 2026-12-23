@@ -107,7 +107,7 @@ public sealed partial class MainWindow {
         CompactRuntimeButton.IsEnabled = writable && !runtimeDirty && RuntimeEnabled.IsChecked == true;
         ImportCurrentPluginsButton.IsEnabled = ImportCurrentEngineButton.IsEnabled = writable;
         ImportSharedPluginsButton.IsEnabled = RefreshLibraryButton.IsEnabled = idle;
-        OrganizeLibraryButton.IsEnabled = RestoreLibraryButton.IsEnabled = idle;
+        ScanDirectoryButton.IsEnabled = OrganizeLibraryButton.IsEnabled = RestoreLibraryButton.IsEnabled = idle;
         CancelLibraryImportButton.IsEnabled = idle;
         AddLegacyPluginsButton.IsEnabled = idle;
         ApplyLegacyPluginsButton.IsEnabled = writable && PluginList.SelectedItems?.Count > 0;

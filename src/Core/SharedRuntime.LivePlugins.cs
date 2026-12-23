@@ -22,6 +22,21 @@ public sealed partial class SharedRuntime {
         }
     }
 
+    public PluginArtifact PreviousPlugin(ServerProfile profile,string name) {
+        lock(Gate) {
+            var selected=ReadSelection(profile).Plugins.SingleOrDefault(p=>string.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase));
+            if(selected==null) throw new IOException("此服未启用该插件。");
+            string file=RecordPath(profile,selected.Name)+".previous";
+            var record=File.Exists(file) ? Json.Decode<PluginRecord>(File.ReadAllText(file)) : LastPluginRecord(profile,selected.Name);
+            if(record is not {Status:"applied" or "selected"} || record.Plan.ProfileId!=profile.Id ||
+                record.Plan.Candidate!=selected || record.Plan.Previous is not { } old ||
+                !string.Equals(old.Name,selected.Name,StringComparison.OrdinalIgnoreCase) || old.Sha256==selected.Sha256)
+                throw new IOException("没有对应当前选版的上一次交接记录。请从「查看历史」选择兼容版本。");
+            ResolvePlugin(old);
+            return old;
+        }
+    }
+
     public PluginPlan PlanPlugin(ServerProfile profile, PluginArtifact artifact) {
         lock(Gate) {
             using var lease=LockPluginLibrary();
@@ -89,7 +104,11 @@ public sealed partial class SharedRuntime {
     public void RecordPlugin(ServerProfile profile,PluginPlan plan,string status,string message) {
         lock(Gate) {
             if(profile.Id!=plan.ProfileId) throw new IOException("插件任务与目标服不符");
-            Json.Save(RecordPath(profile,plan.Candidate.Name),new PluginRecord(plan,status,message,DateTimeOffset.Now));
+            var path=RecordPath(profile,plan.Candidate.Name);
+            var record=new PluginRecord(plan,status,message,DateTimeOffset.Now);
+            if(status is "applied" or "selected" && plan.Previous!=null && plan.Previous.Sha256!=plan.Candidate.Sha256)
+                Json.Save(path+".previous",record);
+            Json.Save(path,record);
         }
     }
     public PluginRecord? LastPluginRecord(ServerProfile profile,string name) {
