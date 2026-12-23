@@ -18,7 +18,12 @@ public sealed class HostClient(Workspace workspace, string hostExecutable) {
         var psi = new ProcessStartInfo(hostExecutable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(hostExecutable)! };
         psi.ArgumentList.Add("--root"); psi.ArgumentList.Add(workspace.Root);
         Process.Start(psi)?.Dispose();
-        for (int i = 0; i < 40; i++) { await Task.Delay(150); try { await Send(new("ping"), 400); return; } catch (Exception e) when (e is TimeoutException or OperationCanceledException or IOException) { } }
-        throw new IOException("后台未能就绪，请检查 Data/host-error.log");
+        var startup = Stopwatch.StartNew();
+        while (startup.Elapsed < TimeSpan.FromMinutes(2)) {
+            await Task.Delay(150).ConfigureAwait(false);
+            try { await Send(new("ping"), 600).ConfigureAwait(false); return; }
+            catch (Exception e) when (e is TimeoutException or OperationCanceledException or IOException) { }
+        }
+        throw new IOException($"后台未能就绪，请检查 {Path.Combine(workspace.Data, "host-error.log")}");
     }
 }

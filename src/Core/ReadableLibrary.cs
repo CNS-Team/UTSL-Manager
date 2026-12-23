@@ -7,19 +7,29 @@ internal sealed class ReadableLibrary(string root) {
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> Gates = new(StringComparer.OrdinalIgnoreCase);
     object Gate => Gates.GetOrAdd(Path.GetFullPath(root), _ => new());
     string Index => Workspace.Under(root, "catalog.json");
-    public Entry[] Entries() {
+    // Single-key lookups re-read the current index and verify the selected path.
+    // A full catalog scan also verifies every other path before exposing entries.
+    Entry[] ReadIndex() {
         Workspace.EnsureNoLinks(root);
         if (!File.Exists(Index)) return [];
         var entries = Json.Decode<Entry[]>(File.ReadAllText(Index));
         if (entries.Select(e => e.Key).Distinct(StringComparer.Ordinal).Count() != entries.Length
             || entries.Select(e => e.Folder).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Length)
             throw new IOException("BLOCKED_LIBRARY_DUPLICATE_INDEX");
-        foreach (var e in entries) { Workspace.Under(root, e.Folder); Workspace.Under(root, e.Folder + "/" + e.FileName); }
+        foreach (var e in entries) {
+            Workspace.ValidateRelativePath(e.Folder);
+            Workspace.ValidateRelativePath(e.FileName);
+        }
+        return entries;
+    }
+    public Entry[] Entries() {
+        var entries = ReadIndex();
+        foreach (var e in entries) Workspace.Under(root, e.Folder + "/" + e.FileName);
         return entries;
     }
     public string? Find(string key) {
         lock (Gate) {
-            var entry = Entries().SingleOrDefault(e => e.Key == key);
+            var entry = ReadIndex().SingleOrDefault(e => e.Key == key);
             return entry is null ? null : Workspace.Under(root, entry.Folder + "/" + entry.FileName);
         }
     }
