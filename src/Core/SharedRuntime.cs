@@ -87,6 +87,7 @@ public sealed partial class SharedRuntime(Workspace workspace) {
             using var lease = LockPluginLibrary();
             // Inspect all input before publishing any content-addressed artifact.
             var inputs = paths.Select(p => (Path: Path.GetFullPath(p), Artifact: Describe(p))).ToArray();
+            foreach (var input in inputs) RequireCurrentFormat(input.Artifact);
             if (ManagedLibraryEnabled) {
                 ResumeLibraryImport();
                 var existing = PluginStore.Entries().Select(e => e.Key).ToHashSet(StringComparer.Ordinal);

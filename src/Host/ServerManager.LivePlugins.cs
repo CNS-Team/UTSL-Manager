@@ -111,7 +111,7 @@ sealed partial class ServerManager {
                     }
                     if(reload && (check.Status!="ready" || plan.Previous!=artifact))
                         throw new IOException("仅支持重新初始化当前可在线交接的版本。"+check.Message);
-                    if(reload) check=check with {Message="重新初始化 · "+check.Message};
+                    if(reload && !check.Message.Contains("重新初始化",StringComparison.Ordinal)) check=check with {Message="重新初始化 · "+check.Message};
                     targets.Add(new(profile,plan,identity,check));
                     lines.Add($"{profile.Name} · {(check.Status=="pending" ? "仅暂存 · " : "")}{check.Message}");
                 }
@@ -169,7 +169,7 @@ sealed partial class ServerManager {
                         if(runtime.GetSelection(t.Profile).Plugins.All(x=>x!=item))
                             runtime.CommitPlugin(t.Profile,plan);
                     }
-                    message=reinitialize ? "重新初始化成功 · "+t.Check.Message : "已生效并保存下次启动版本";
+                    message=reinitialize ? "已重新初始化并保留运行状态" : "已生效并保存下次启动版本";
                     status="applied";
                 }
                 runtime.RecordPlugin(t.Profile,plan,status,message);

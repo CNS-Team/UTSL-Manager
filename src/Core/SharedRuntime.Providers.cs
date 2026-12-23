@@ -79,6 +79,11 @@ public sealed partial class SharedRuntime {
             new("TShockAPI", GuardedDisconnectOwner, "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
             new("CustomPlayer", LoggedInTitleOwner, "16A5E82F7179D8D4AE4AB54121EABF3E58C8156BF19089CB4933D0802B445A79")
         ]),
+        // Single-DLL packages. Only the feature resource is normalized in this tuple.
+        new("63223B05E7595100DBD19813229688160F95439B3A4238F9764C4BE329228A80", [
+            new("TShockAPI", "FA8FA94F83E578EB7A82AABA29EF143343C2D0C0E8B903E5CF0CAD748D1D3C4F", "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
+            new("CustomPlayer", SingleFileCustomPlayer, CustomSupport)
+        ]),
         // System .NET 10, r170. Keep the previous pins for rollback.
         new("032B451AB0A0130C1D8049A077D15FB9885C44CC774F5621A70314E3C6AA7AA3", [
             new("TShockAPI", "FA8FA94F83E578EB7A82AABA29EF143343C2D0C0E8B903E5CF0CAD748D1D3C4F", "FED975646784E24069D1DD7019EB0EC536AC74B299608202AA82638B0B5CA06C"),
@@ -342,7 +347,7 @@ public sealed partial class SharedRuntime {
         var providers = plugins.Where(p => p.Metadata.DynamicDependencies).Select(plugin => {
             var support = (selection.Support ?? []).Where(f => f.Module == plugin.Metadata.Directory && f.OwnerSha256 == plugin.Artifact.Sha256);
             string fingerprint = PayloadFingerprint(support.Select(f => (f.Path, f.Bytes, f.Sha256)));
-            return new VerifiedProvider(plugin.Artifact.Name, plugin.Artifact.Sha256, fingerprint);
+            return new VerifiedProvider(plugin.Artifact.Name, ProviderCore(plugin), fingerprint);
         }).ToArray();
         if (providers.Length == 0) return null;
         string codeFingerprint = PayloadFingerprint(code.Select(f => (f.Path, f.Bytes, f.Sha256)));

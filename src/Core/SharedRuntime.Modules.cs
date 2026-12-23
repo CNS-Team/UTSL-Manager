@@ -64,9 +64,7 @@ public sealed partial class SharedRuntime {
             return new PreparedPlugin(a, source, destination, metadata);
         }).ToArray();
         foreach (var plugin in result) {
-            if (plugin.Metadata.Name.EndsWith(".Live", StringComparison.OrdinalIgnoreCase) &&
-                !result.Any(p => p.Metadata.Name == plugin.Metadata.Name[..^5]))
-                throw new IOException("缺少配套核心 " + plugin.Metadata.Name[..^5]);
+            RequireCurrentFormat(plugin.Artifact);
             if (plugin.Metadata.RequiresCore is { } required && !result.Any(p => p.Metadata.Core && p.Metadata.Name == required))
                 throw new IOException("BLOCKED_MISSING_REQUIRED_CORE_MODULE: " + plugin.Artifact.Name + " -> " + required);
         }
@@ -171,6 +169,17 @@ public sealed partial class SharedRuntime {
                 continue;
             }
             string bindingPath = BindingPath(plugin.Artifact.Sha256);
+            if (!File.Exists(bindingPath) && plugin.Artifact.Sha256 != SingleFileCustomPlayer &&
+                ProviderCore(plugin) == SingleFileCustomPlayer && File.Exists(BindingPath(SingleFileCustomPlayer))) {
+                var basis = Json.Decode<SupportBinding>(File.ReadAllText(BindingPath(SingleFileCustomPlayer)));
+                if (basis.Module != module || basis.OwnerSha256 != SingleFileCustomPlayer ||
+                    basis.Files.Any(f => f.Module != module || f.OwnerSha256 != SingleFileCustomPlayer) ||
+                    PayloadFingerprint(basis.Files.Select(f => (f.Path,f.Bytes,f.Sha256))) != CustomSupport)
+                    throw new IOException("BLOCKED_FEATURE_SUPPORT_BINDING");
+                foreach (var file in basis.Files) Verify(SupportObject(file), file.Bytes, file.Sha256);
+                WriteNewJson(bindingPath, new SupportBinding(module,plugin.Artifact.Sha256,
+                    basis.Files.Select(f => f with { OwnerSha256 = plugin.Artifact.Sha256, Source = null }).ToArray()));
+            }
             if (File.Exists(bindingPath)) {
                 var binding = Json.Decode<SupportBinding>(File.ReadAllText(bindingPath));
                 if (binding.OwnerSha256 != plugin.Artifact.Sha256 || binding.Module != module || binding.Files is null)

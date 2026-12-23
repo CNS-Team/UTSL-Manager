@@ -1,1 +1,6 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><AssemblyName>UTSL-Manager.Core</AssemblyName></PropertyGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>UTSL-Manager.Core</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../external/UnifierTSL/src/UnifierTSL/Plugins/FeaturePackage.cs" Link="FeaturePackage.cs" />
+  </ItemGroup>
+</Project>

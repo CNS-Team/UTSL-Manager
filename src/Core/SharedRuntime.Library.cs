@@ -116,6 +116,7 @@ public sealed partial class SharedRuntime {
         lock (Gate) {
             using var lease = LockPluginLibrary();
             ResumeLibraryImport();
+            RequireCurrentFormat(artifact);
             ValidateSelection([artifact]);
             ResolvePlugin(artifact);
             OrganizeLibraryCore([]);

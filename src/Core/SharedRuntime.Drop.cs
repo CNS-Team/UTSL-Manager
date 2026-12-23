@@ -17,6 +17,7 @@ public sealed partial class SharedRuntime {
             foreach(var item in old) ResolvePlugin(item);
             var desired=old.ToDictionary(a=>a.Name,StringComparer.OrdinalIgnoreCase);
             foreach(var (path,item) in changes) {
+                RequireCurrentFormat(item);
                 if(item.Bytes>67108864 || !item.FileName.Equals(item.Name+".dll",StringComparison.OrdinalIgnoreCase))
                     throw new IOException("请使用与程序集同名的本机 DLL，最大 64 MiB：" + item.FileName);
                 if(SandboxSnapshot.HasOtherLinks(path)) throw new IOException("投放目录不能使用硬链接：" + path);

@@ -48,12 +48,14 @@ public sealed partial class SharedRuntime {
             bool hold=candidate.Metadata.Directory!=null ||
                 !string.Equals(artifact.FileName,artifact.Name+".dll",StringComparison.OrdinalIgnoreCase) ||
                 before!=null && (before.FileName!=artifact.FileName || ReadModule(ResolvePlugin(before)).Directory!=null);
+            if (hold && before?.FileName == artifact.FileName && artifact.FileName == artifact.Name+".dll" &&
+                InheritSupport(old,before,candidate) != null) hold=false;
             return new(profile.Id,artifact,before,candidate.Source,Hashes.FileSha(SelectionPath(profile)),hold);
         }
     }
 
     // The live generation remains byte-for-byte unchanged. A successful handoff advances
-    // only the next-launch pin. Never rewrite support bindings or other plugins here.
+    // only the next-launch pin. Only a verified same-core package can rebind its own support.
     public void CommitPlugin(ServerProfile profile,PluginPlan plan) {
         lock(Gate) {
             using var lease=LockPluginLibrary();
@@ -63,13 +65,20 @@ public sealed partial class SharedRuntime {
             var old=ReadSelection(profile);
             if(!old.Enabled) throw new IOException("未启用沙箱");
             var before=old.Plugins.SingleOrDefault(a=>string.Equals(a.Name,plan.Candidate.Name,StringComparison.OrdinalIgnoreCase));
-            if(before!=plan.Previous || before!=null && (before.FileName!=plan.Candidate.FileName || ReadModule(ResolvePlugin(before)).Directory!=null))
+            if(before!=plan.Previous || before!=null && (before.FileName!=plan.Candidate.FileName))
                 throw new IOException("原插件选版不符");
             var selected=before==null ? [.. old.Plugins,plan.Candidate] :
                 old.Plugins.Select(a=>a==before ? plan.Candidate : a).ToArray();
-            if(PlanPlugins(selected).Single(x=>x.Artifact==plan.Candidate).Metadata.Directory!=null)
-                throw new IOException("共享依赖插件需要维护");
-            Json.Save(path,old with { Plugins=selected });
+            var next=PlanPlugins(selected).Single(x=>x.Artifact==plan.Candidate);
+            var support=old.Support;
+            if (next.Source!=plan.Source) throw new IOException("插件库已变化");
+            if (next.Metadata.Directory!=null || before!=null && ReadModule(ResolvePlugin(before)).Directory!=null) {
+                var files=InheritSupport(old,before,next) ?? throw new IOException("共享依赖插件需要维护");
+                var binding=BindingPath(next.Artifact.Sha256);
+                if (!File.Exists(binding)) WriteNewJson(binding,new SupportBinding(next.Metadata.Name,next.Artifact.Sha256,files));
+                support=[..(support??[]).Where(f=>f.Module!=next.Metadata.Name),..files];
+            }
+            Json.Save(path,old with { Plugins=selected, Support=support });
         }
     }
 
