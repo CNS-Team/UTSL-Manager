@@ -36,7 +36,7 @@ public sealed record ProcessIdentity(int Pid, long StartedUtcTicks, string Execu
         catch { return false; }
     }
 }
-public sealed record ServerState(ServerProfile Profile, string State, ProcessIdentity? Identity, long MemoryBytes = 0, string? Error = null, string? RuntimeDirectory = null, string? RuntimeManifest = null);
+public sealed record ServerState(ServerProfile Profile, string State, ProcessIdentity? Identity, long MemoryBytes = 0, string? Error = null, string? RuntimeDirectory = null, string? RuntimeManifest = null, double? CpuPercent = null);
 public sealed record PluginInfo(string Name, string FileName, string Version, long Bytes, string Sha256);
 public sealed record LogChunk(long Sequence, string Text);
 public sealed record LogPage(long Cursor, bool Truncated, LogChunk[] Chunks);

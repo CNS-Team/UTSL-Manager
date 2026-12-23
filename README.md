@@ -162,7 +162,7 @@ UTSL-Manager/
 
 ## 本地构建
 
-**环境**：Windows 10 1809+ / Windows 11、.NET 10 SDK；执行开发脚本需 PowerShell 7。地图 worker 另需 .NET 9 运行时，地图流水线需 .NET 10 Windows Desktop 运行时。
+**环境**：Windows 10 1809+ / Windows 11、.NET 10 SDK；执行开发脚本需 PowerShell 7。运行管理器、后台、新引擎和地图工坊只需系统 .NET 10 Desktop Runtime x64。旧引擎回退时需恢复相应运行库。
 
 ```powershell
 git clone --recurse-submodules https://github.com/CNS-Team/UTSL-Manager.git

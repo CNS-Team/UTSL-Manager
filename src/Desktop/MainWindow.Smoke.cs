@@ -178,7 +178,7 @@ public sealed partial class MainWindow {
             Check("embedded-root-map-output",mapView.GetVisualDescendants().OfType<TextBox>().Any(t=>t.Text?.StartsWith(workspace.Maps)==true));
             await Snap("05-map-generator-embedded");
             int pi=Array.IndexOf(Program.Args,"--panorama");if(pi>=0&&Program.Args.Length>pi+1&&File.Exists(Program.Args[pi+1])){
-                var live=mapView.GetVisualDescendants().OfType<LiveMap>().Single();live.LoadPanorama(Program.Args[pi+1],new StudioOptions{Width=8400,Height=2400});Check("actual-saved-panorama-in-embedded-view",live.HasFrame);await Snap("06-map-panorama");
+                var live=mapView.GetVisualDescendants().OfType<LiveMap>().Single();await live.LoadPanoramaAsync(Program.Args[pi+1],new StudioOptions{Width=8400,Height=2400});Check("actual-saved-panorama-in-embedded-view",live.HasFrame);await Snap("06-map-panorama");
             }
             var create=typeof(StudioWindow).GetMethod("CreateSeedsWindow",BindingFlags.Instance|BindingFlags.NonPublic)!;
             var seedWindow=(Window)create.Invoke(controller,null)!;var dialog=seedWindow.ShowDialog(this);await Task.Delay(250);

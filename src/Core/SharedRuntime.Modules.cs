@@ -64,6 +64,9 @@ public sealed partial class SharedRuntime {
             return new PreparedPlugin(a, source, destination, metadata);
         }).ToArray();
         foreach (var plugin in result) {
+            if (plugin.Metadata.Name.EndsWith(".Live", StringComparison.OrdinalIgnoreCase) &&
+                !result.Any(p => p.Metadata.Name == plugin.Metadata.Name[..^5]))
+                throw new IOException("缺少配套核心 " + plugin.Metadata.Name[..^5]);
             if (plugin.Metadata.RequiresCore is { } required && !result.Any(p => p.Metadata.Core && p.Metadata.Name == required))
                 throw new IOException("BLOCKED_MISSING_REQUIRED_CORE_MODULE: " + plugin.Artifact.Name + " -> " + required);
         }

@@ -100,7 +100,7 @@ sealed partial class ServerManager {
                     var plan=runtime.PlanPlugin(profile,artifact);
                     var identity=session.Terminal?.Identity;
                     LivePluginResponse check;
-                    if(identity==null || session.Launch?.GenerationId is not {Length:>0} || plan.NeedsMaintenance) {
+                    if(identity==null || session.Launch?.GenerationId is not {Length:>0} || (plan.NeedsMaintenance && !reload)) {
                         check=new(true,"pending",identity==null ? "未运行，待手动选版" : "共享依赖或非沙箱实例，需手动维护");
                     } else {
                         check=await PluginRequest(session,identity,reload ? "plugin-reload-check" : "plugin-check",plan.Source);
@@ -147,12 +147,13 @@ sealed partial class ServerManager {
                 } else {
                     var identity=t.Identity ?? throw new IOException("实例不可用");
                     runtime.RecordPlugin(t.Profile,plan,"confirming","等待实例确认，勿重复初始化");
+                    bool reinitialize=status=="ready" && plan.Previous==item;
                     try {
                         var response=status=="same"
                             ? await PluginRequest(session,identity,"plugin-status",item.Name)
                             : await PluginRequest(session,identity,"plugin-apply",t.Check.Ticket);
                         if(!SameHash(response.Sha256,item.Sha256)) throw new IOException("实例回执与选版不一致");
-                        runtime.CommitPlugin(t.Profile,plan);
+                        if(!reinitialize) runtime.CommitPlugin(t.Profile,plan);
                     } catch (Exception e) {
                         // Missing acknowledgement is not proof of failure. Reconcile via a read-only lookup.
                         if(status=="ready" && plan.Previous==item) {
@@ -168,7 +169,7 @@ sealed partial class ServerManager {
                         if(runtime.GetSelection(t.Profile).Plugins.All(x=>x!=item))
                             runtime.CommitPlugin(t.Profile,plan);
                     }
-                    message="已生效并保存下次启动版本";
+                    message=reinitialize ? "重新初始化成功 · "+t.Check.Message : "已生效并保存下次启动版本";
                     status="applied";
                 }
                 runtime.RecordPlugin(t.Profile,plan,status,message);

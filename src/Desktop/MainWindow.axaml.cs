@@ -115,7 +115,8 @@ public sealed partial class MainWindow : Window {
             + (s.RuntimeDirectory == null ? "" : "\n本代运行目录：" + s.RuntimeDirectory)
             + (s.RuntimeManifest == null ? "" : "\n本代运行清单：" + s.RuntimeManifest));
         PidLabel.Text = "PID  " + (s?.Identity?.Pid.ToString() ?? "—");
-        MemoryLabel.Text = "内存  " + (s?.Identity != null && s.MemoryBytes > 0 ? (s.MemoryBytes/1048576d).ToString("N0")+" MB" : "—");
+        MemoryLabel.Text = "CPU " + (s?.CpuPercent is double usage ? $"{usage:F1}%" : "—")
+            + "   内存 " + (s?.Identity != null && s.MemoryBytes > 0 ? $"{s.MemoryBytes/1048576d:N0} MiB" : "—");
         UptimeLabel.Text = "运行  " + (s?.Identity != null ? (DateTime.UtcNow-new DateTime(s.Identity.StartedUtcTicks,DateTimeKind.Utc)).ToString(@"hh\:mm\:ss") : "—");
         bool owned = s?.Identity != null && s.State != "EXTERNAL";
         bool queued = startupQueue?.Active == true || stopQueue?.Active == true;

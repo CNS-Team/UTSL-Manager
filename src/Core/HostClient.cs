@@ -16,11 +16,6 @@ public sealed class HostClient(Workspace workspace, string hostExecutable) {
         try { await Send(new("ping"), 500); return; } catch (Exception e) when (e is TimeoutException or OperationCanceledException or IOException) { }
         if (!File.Exists(hostExecutable)) throw new FileNotFoundException("后台宿主缺失", hostExecutable);
         var psi = new ProcessStartInfo(hostExecutable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(hostExecutable)! };
-        string runtime = Path.Combine(workspace.Dependencies, "Runtime");
-        if (File.Exists(Path.Combine(runtime, "dotnet.exe"))) {
-            psi.Environment["DOTNET_ROOT"] = runtime;
-            psi.Environment["DOTNET_ROOT_X64"] = runtime;
-        }
         psi.ArgumentList.Add("--root"); psi.ArgumentList.Add(workspace.Root);
         Process.Start(psi)?.Dispose();
         for (int i = 0; i < 40; i++) { await Task.Delay(150); try { await Send(new("ping"), 400); return; } catch (Exception e) when (e is TimeoutException or OperationCanceledException or IOException) { } }

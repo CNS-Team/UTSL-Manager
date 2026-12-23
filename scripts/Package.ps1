@@ -78,11 +78,9 @@ $pack=Get-ChildItem (Join-Path $dotnet 'packs/Microsoft.NETCore.App.Host.win-x64
 $managerRelative="$appRelative/manager/UTSL-Manager.dll"
 $managerAssembly=Join-Path $destination $managerRelative
 $searchOptions=[Microsoft.NET.HostModel.AppHost.HostWriter+DotNetSearchOptions]::new()
-$searchOptions.Location='AppRelative, EnvironmentVariable, Global'
-$searchOptions.AppRelativeDotNet='依赖/Runtime'
+$searchOptions.Location='Global'
 # Copy the manager assembly's Win32 resources, including its ApplicationIcon, to the root apphost.
 [Microsoft.NET.HostModel.AppHost.HostWriter]::CreateAppHost((Join-Path $pack.FullName 'runtimes/win-x64/native/apphost.exe'),$launcher,$managerRelative,$true,$managerAssembly,$false,$false,$searchOptions)
-$searchOptions.AppRelativeDotNet='../../Runtime'
 $hostAssembly=Join-Path $app 'host/UTSL-Manager.Host.dll'
 $hostLauncher=Join-Path $app 'host/UTSL-Manager.Host.exe'
 [Microsoft.NET.HostModel.AppHost.HostWriter]::CreateAppHost((Join-Path $pack.FullName 'runtimes/win-x64/native/apphost.exe'),$hostLauncher,'UTSL-Manager.Host.dll',$true,$hostAssembly,$false,$false,$searchOptions)

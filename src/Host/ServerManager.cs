@@ -9,6 +9,36 @@ namespace UTSLManager.Host;
 sealed partial class ServerManager(Workspace workspace) {
     sealed class Session {
         public ConPty? Terminal;
+        readonly object sampleLock = new();
+        ProcessIdentity? sampled;
+        long sampledAt;
+        TimeSpan cpu;
+        double? percent;
+        // Piggyback on the existing list request. Never scan processes or sample an external PID.
+        public (long Bytes, double? Cpu) Usage(ConPty terminal) {
+            lock (sampleLock) {
+                try {
+                    var process = terminal.Process;
+                    process.Refresh();
+                    var bytes = process.WorkingSet64;
+                    long now = Stopwatch.GetTimestamp();
+                    bool reset = sampled != terminal.Identity;
+                    var interval = Stopwatch.GetElapsedTime(sampledAt, now);
+                    if (reset || interval.TotalSeconds >= 1) {
+                        var total = process.TotalProcessorTime;
+                        percent = reset || total < cpu ? null :
+                            Math.Clamp(100d * (total - cpu).TotalSeconds / interval.TotalSeconds / Environment.ProcessorCount, 0, 100);
+                        sampled = terminal.Identity;
+                        sampledAt = now;
+                        cpu = total;
+                    }
+                    return (bytes, percent);
+                } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
+                    sampled = null;
+                    return (0, null);
+                }
+            }
+        }
         public readonly Queue<LogChunk> Chunks = new();
         public readonly object Sync = new();
         public readonly object FileSync = new();
@@ -72,8 +102,8 @@ sealed partial class ServerManager(Workspace workspace) {
         var owned = new Dictionary<string, ServerState>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in profiles)
             if (sessions.TryGetValue(p.Id, out var s) && s.Terminal is { } t && t.Identity.IsCurrent()) {
-                long memory = 0; try { t.Process.Refresh(); memory = t.Process.WorkingSet64; } catch { }
-                owned[p.Id] = new(p, s.State, t.Identity, memory, s.Error, s.Launch?.Directory, s.Launch?.ManifestPath);
+                var (memory, cpu) = s.Usage(t);
+                owned[p.Id] = new(p, s.State, t.Identity, memory, s.Error, s.Launch?.Directory, s.Launch?.ManifestPath, cpu);
             }
         var externalProcesses = DisplayExternal(profiles.Where(p => !owned.ContainsKey(p.Id)));
         return profiles.Select(p => {
