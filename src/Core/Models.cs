@@ -7,10 +7,11 @@ public static class Json {
     public static readonly JsonSerializerOptions Options = new() { WriteIndented = false, PropertyNameCaseInsensitive = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     public static string Encode<T>(T value) => JsonSerializer.Serialize(value, Options);
     public static T Decode<T>(string value) => JsonSerializer.Deserialize<T>(value, Options) ?? throw new InvalidDataException("空数据");
-    public static void Save<T>(string path, T value) {
+    public static void Save<T>(string path, T value) => SaveText(path, Encode(value));
+    internal static void SaveText(string path, string text) {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllText(temp, Encode(value), new UTF8Encoding(false)); File.Move(temp, path, true); }
+        try { File.WriteAllText(temp, text, new UTF8Encoding(false)); File.Move(temp, path, true); }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 }

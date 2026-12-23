@@ -11,7 +11,7 @@ sealed class WorldReadiness : IDisposable {
     readonly int port;
     readonly string token;
     public WorldReadiness(string serverRoot) {
-        using var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(serverRoot, "config", "config.json")));
+        using var root = JsonDocument.Parse(LauncherSettings.Decode(File.ReadAllText(Path.Combine(serverRoot, "config", "config.json"))));
         var launcher = root.RootElement.GetProperty("launcher");
         names = launcher.GetProperty("autoStartServers").EnumerateArray()
             .Select(x => x.GetProperty("name").GetString() ?? "").ToArray();

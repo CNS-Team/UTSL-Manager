@@ -77,7 +77,7 @@ sealed partial class ServerManager(Workspace workspace) {
         string root = workspace.ServerDirectory(profile);
         int? port = null, total = null, running = null, online = null, plugins = null;
         try {
-            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Workspace.Under(root, "config/config.json")));
+            using var doc = System.Text.Json.JsonDocument.Parse(LauncherSettings.Decode(File.ReadAllText(Workspace.Under(root, "config/config.json"))));
             var settings = doc.RootElement.GetProperty("launcher");
             port = settings.GetProperty("listenPort").GetInt32();
             total = settings.GetProperty("autoStartServers").GetArrayLength();

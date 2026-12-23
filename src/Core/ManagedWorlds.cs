@@ -10,8 +10,8 @@ public static class ManagedWorlds {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ports = target.Ports.ToHashSet();
         var runtime = new SharedRuntime(workspace);
-        JsonDocument Read(ServerProfile p) => JsonDocument.Parse(File.ReadAllText(
-            Workspace.Under(workspace.ServerDirectory(p), "config/config.json")));
+        JsonDocument Read(ServerProfile p) => JsonDocument.Parse(LauncherSettings.Decode(File.ReadAllText(
+            Workspace.Under(workspace.ServerDirectory(p), "config/config.json"))));
         using var document = Read(target);
         var launcher = document.RootElement.GetProperty("launcher");
         int port = launcher.GetProperty("listenPort").GetInt32();

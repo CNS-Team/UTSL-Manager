@@ -143,7 +143,7 @@ public sealed class Workspace {
             int[] ports = [];
             string config = Path.Combine(target, "config", "config.json");
             if (File.Exists(config)) {
-                try { using var d = JsonDocument.Parse(File.ReadAllText(config)); if (d.RootElement.TryGetProperty("launcher", out var launcher) && launcher.TryGetProperty("listenPort", out var p) && p.TryGetInt32(out int port)) ports = [port]; } catch (JsonException) { }
+                try { using var d = JsonDocument.Parse(LauncherSettings.Decode(File.ReadAllText(config))); if (d.RootElement.TryGetProperty("launcher", out var launcher) && launcher.TryGetProperty("listenPort", out var p) && p.TryGetInt32(out int port)) ports = [port]; } catch (JsonException) { }
             }
             var profile = new ServerProfile { Id = id, Name = label, Folder = folder, Ports = ports };
             var list = Load(); list.Add(profile); Save(list);

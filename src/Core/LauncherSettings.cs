@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 namespace UTSLManager;
 
 public static class LauncherSettings {
+    public static string Decode(string raw) => UnifierTSL.Plugins.ChineseJson.Read("launcher", raw);
+    public static string Encode(string raw) => UnifierTSL.Plugins.ChineseJson.Write("launcher", raw);
+
     static string Config(Workspace workspace, ServerProfile profile) =>
         Workspace.Under(workspace.ServerDirectory(profile), "config/config.json");
 
@@ -17,7 +20,7 @@ public static class LauncherSettings {
             throw new IOException("端口重复或已由其他服务使用");
         string file = Config(workspace, profiles[index]);
         if (changed && File.Exists(file) &&
-            JsonNode.Parse(File.ReadAllText(file))?["launcher"]?["listenPort"] is JsonValue value &&
+            JsonNode.Parse(Decode(File.ReadAllText(file)))?["launcher"]?["listenPort"] is JsonValue value &&
             !updated.Ports.Contains(value.GetValue<int>()))
             throw new IOException("监听端口已变更，请刷新后在常用设置中修改主端口");
         profiles[index] = updated;
@@ -30,9 +33,9 @@ public static class LauncherSettings {
         string old = File.ReadAllText(file);
         if (request.Files is not [var expected] || Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(old))) != expected)
             throw new IOException("配置已更新，请重新打开");
-        var root = JsonNode.Parse(old)!.AsObject();
+        var root = JsonNode.Parse(Decode(old))!.AsObject();
         var settings = root["launcher"]!.AsObject();
-        var incoming = JsonNode.Parse(request.Value ?? "")!.AsObject();
+        var incoming = JsonNode.Parse(Decode(request.Value ?? ""))!.AsObject();
         var changes = incoming["launcher"]!.AsObject();
         int port = changes["listenPort"]!.GetValue<int>();
         int before = settings["listenPort"]!.GetValue<int>();
@@ -52,7 +55,7 @@ public static class LauncherSettings {
         File.Copy(file, copy);
         File.Copy(Path.Combine(workspace.Data, "servers.json"), Path.Combine(backup, "servers.json"));
         if (Hashes.FileSha(copy) != Hashes.FileSha(file) || File.ReadAllText(copy) != old) throw new IOException("配置已变化，请重新打开");
-        Json.Save(file, native ? incoming : root);
+        Json.SaveText(file, Encode((native ? incoming : root).ToJsonString()));
         try { if (sync) workspace.Save(profiles); }
         catch { File.Copy(copy, file, true); throw; }
         workspace.Audit("launcher-settings-saved", profile.Id, new { backup, port, native });

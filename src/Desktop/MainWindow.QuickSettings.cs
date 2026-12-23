@@ -100,7 +100,7 @@ public sealed partial class MainWindow {
                 var config = await client.Send(new("read-config", p.Id));
                 if (!config.Ok && !p.Ports.SequenceEqual(parsed))
                     throw new IOException("无法核对主监听端口，未修改预检端口。" + config.Message);
-                if (config.Ok && JsonNode.Parse(config.Message)?["launcher"]?["listenPort"]?.GetValue<int>() is int mainPort && !parsed.Contains(mainPort))
+                if (config.Ok && JsonNode.Parse(LauncherSettings.Decode(config.Message))?["launcher"]?["listenPort"]?.GetValue<int>() is int mainPort && !parsed.Contains(mainPort))
                     throw new IOException($"预检端口须包含主监听端口 {mainPort}。请在常用配置或高级 JSON 中修改主监听端口。");
                 var reply = await client.Send(new("save-profile", p.Id, Profile: updated));
                 status.Text = reply.Message;
@@ -118,7 +118,7 @@ public sealed partial class MainWindow {
     async Task<Reply?> QuickSettings(ServerProfile p, Window owner) {
         var response = await client.Send(new("read-config", p.Id));
         if (!response.Ok) throw new IOException(response.Message);
-        var root = JsonNode.Parse(response.Message)!.AsObject();
+        var root = JsonNode.Parse(LauncherSettings.Decode(response.Message))!.AsObject();
         var launcher = root["launcher"]!.AsObject();
         var worlds = launcher["autoStartServers"]!.AsArray();
         var folder = workspace.ServerDirectory(p);
