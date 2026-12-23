@@ -62,7 +62,9 @@ sealed partial class ServerManager {
                 var state=await PluginRequest(session,identity,op,selected);
                 lines.Insert(0,profile.Name+" · "+(selected==null ? "" : selected+" · ")+state.Message);
                 if (op!="plugin-status") workspace.Audit(op,profile.Id,new {identity.Pid});
-                return new(true,string.Join("\n",lines));
+                return new(true,string.Join("\n",lines)) {
+                    RunningSha256 = selected == null ? null : state.Sha256
+                };
             }
 
             if(request.Action=="live-staged") {
