@@ -3,6 +3,12 @@ using UTSLManager;
 
 namespace RuntimeChecks;
 static class RuntimeScenarios {
+    // This fixture uses the non-compact layout. The visible Plugins folder contains
+    // independent aliases, not the immutable files used by a saved selection.
+    static string[] StoredFiles(ServerFixture fixture, PluginArtifact artifact) =>
+        Helpers.Dlls(Path.Combine(fixture.Workspace.Data, "Library", "Plugins"))
+            .Where(path => Hashes.FileSha(path) == artifact.Sha256).ToArray();
+
     public static async Task Run(Evidence e, string output, string package, string v1, string v2) {
         await e.Scenario("runtime/two-servers", async () => {
             var f = new ServerFixture(Path.Combine(output, "two-servers"), package);
@@ -19,7 +25,7 @@ static class RuntimeScenarios {
                 && Helpers.SamePath(b.Executable, Path.Combine(b.Directory, f.Profiles[1].Executable)) && File.Exists(a.ManifestPath) && File.Exists(b.ManifestPath));
             string aDll = Helpers.FindPlugin(a, artifact), bDll = Helpers.FindPlugin(b, artifact);
             var aId = NativeFiles.Id(aDll); var bId = NativeFiles.Id(bDll);
-            string[] store = Helpers.Dlls(f.Workspace.Library).Where(path => Hashes.FileSha(path) == artifact.Sha256).ToArray();
+            string[] store = StoredFiles(f, artifact);
             e.Require("sharing/exactly-one-stored-version", store.Length == 1, store);
             var storeId = NativeFiles.Id(store[0]);
             string manifestA = File.ReadAllText(a.ManifestPath), manifestB = File.ReadAllText(b.ManifestPath);
@@ -29,7 +35,8 @@ static class RuntimeScenarios {
             var parsedA = Json.Decode<RuntimeManifest>(manifestA); var parsedB = Json.Decode<RuntimeManifest>(manifestB);
             var recordA = parsedA.Files.Single(file => file.Path.Equals(Path.GetRelativePath(a.Directory, aDll).Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
             var recordB = parsedB.Files.Single(file => file.Path.Equals(Path.GetRelativePath(b.Directory, bDll).Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
-            e.Check("sharing/manifest-mode-matches-real-file-ID", recordA.Mode == (aId.SameFile(storeId) ? "verified-hardlink" : "verified-copy")
+            e.Check("sharing/manifest-mode-matches-real-file-ID", Helpers.SamePath(recordA.Source, store[0]) && Helpers.SamePath(recordB.Source, store[0])
+                && recordA.Mode == (aId.SameFile(storeId) ? "verified-hardlink" : "verified-copy")
                 && recordB.Mode == (bId.SameFile(storeId) ? "verified-hardlink" : "verified-copy") && recordA.Sha256 == artifact.Sha256 && recordB.Sha256 == artifact.Sha256);
             e.Check("persistent/manifest-maps-only-own-server", parsedA.Mappings.All(mapping => mapping.Target.StartsWith(f.Source(0) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 && parsedB.Mappings.All(mapping => mapping.Target.StartsWith(f.Source(1) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)));
@@ -103,7 +110,7 @@ static class RuntimeScenarios {
         await e.Scenario("runtime/tamper", () => {
             var f = new ServerFixture(Path.Combine(output, "plugin-tamper"), package);
             var artifact = f.Import(v1); f.Select(0, artifact);
-            string file = Helpers.Dlls(f.Workspace.Library).Single(path => Hashes.FileSha(path) == artifact.Sha256);
+            string file = StoredFiles(f, artifact).Single();
             using (var stream = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.Read)) { stream.Position = stream.Length - 1; stream.WriteByte(0xEF); }
             bool rejected = Helpers.Rejected(() => f.Prepare(0), out string reason);
             e.Check("tamper/plugin-hash-refused-before-process", rejected && Helpers.ProcessesUnder(f.Workspace.Root).Length == 0, reason);

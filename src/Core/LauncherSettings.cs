@@ -33,6 +33,7 @@ public static class LauncherSettings {
         string old = File.ReadAllText(file);
         if (request.Files is not [var expected] || Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(old))) != expected)
             throw new IOException("配置已更新，请重新打开");
+        bool localized = new SharedRuntime(workspace).CheckLauncherEdit(profile, old, request.Value ?? "");
         var root = JsonNode.Parse(Decode(old))!.AsObject();
         var settings = root["launcher"]!.AsObject();
         var incoming = JsonNode.Parse(Decode(request.Value ?? ""))!.AsObject();
@@ -49,13 +50,15 @@ public static class LauncherSettings {
             live.Ports = live.Ports.Contains(before) ? live.Ports.Select(v => v == before ? port : v).ToArray() : [port, ..live.Ports];
         var mode = changes["joinServer"]?.GetValue<string>();
         if (mode is "none" or "first" or "random") settings["joinServer"] = mode;
+        string output = (native ? incoming : root).ToJsonString(Json.Options);
+        if (localized) output = Encode(output);
         string backup = Workspace.Under(workspace.Backups, "launcher-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(backup);
         string copy = Path.Combine(backup, "config.json");
         File.Copy(file, copy);
         File.Copy(Path.Combine(workspace.Data, "servers.json"), Path.Combine(backup, "servers.json"));
         if (Hashes.FileSha(copy) != Hashes.FileSha(file) || File.ReadAllText(copy) != old) throw new IOException("配置已变化，请重新打开");
-        Json.SaveText(file, Encode((native ? incoming : root).ToJsonString()));
+        Json.SaveText(file, output);
         try { if (sync) workspace.Save(profiles); }
         catch { File.Copy(copy, file, true); throw; }
         workspace.Audit("launcher-settings-saved", profile.Id, new { backup, port, native });

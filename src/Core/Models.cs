@@ -44,10 +44,14 @@ public sealed record LogPage(long Cursor, bool Truncated, LogChunk[] Chunks);
 public sealed record Request(string Action, string? Id = null, string? Value = null, long Cursor = 0, ServerProfile? Profile = null, string[]? Files = null, ProcessIdentity? Identity = null, string? World = null);
 public sealed record WorldConsoleInfo(int Index, string Name, bool Running);
 public sealed record StartupQueueState(bool Active, string? CurrentId = null, string Message = "", string[]? Order = null);
+public sealed record PluginExecution(string Ticket, string ProfileId, string Operation, string Name, string Candidate,
+    int Pid, long StartedUtcTicks, string Status, string Message);
 public sealed record Reply(bool Ok, string Message = "", ServerState[]? Servers = null, LogPage? Log = null, PluginInfo[]? Plugins = null, string? Path = null, StartupQueueState? StartupQueue = null, WorldConsoleInfo[]? Worlds = null, StartupQueueState? StopQueue = null, PluginArtifact[]? Artifacts = null, RuntimeSelection? RuntimeSelection = null, EngineArtifact[]? Engines = null, PluginLibraryState? Library = null) {
     // Only a targeted live-status reply can attest to the instance's running image.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? RunningSha256 { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PluginExecution? Execution { get; init; }
 }
 public static class Hashes {
     public static string FileSha(string path) { using var stream = File.OpenRead(path); return Convert.ToHexString(SHA256.HashData(stream)); }

@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace UTSLManager;
 
 public sealed partial class SharedRuntime {
-    sealed record ModuleMetadata(string Name, bool Core, bool DynamicDependencies, string? RequiresCore) {
+    sealed record ModuleMetadata(string Name, bool Core, bool DynamicDependencies, string? RequiresCore, ConverterMethod[]? ConverterCalls) {
         public string? Directory => Core || DynamicDependencies ? Name : RequiresCore;
     }
     static readonly HashSet<string> SupportDirectories = new(StringComparer.OrdinalIgnoreCase) { "lib", "runtimes", "native", "x64", "x86", "arm64", "resources" };
@@ -53,7 +53,7 @@ public sealed partial class SharedRuntime {
         if (hasRequires && (core || dependencies)) throw new IOException("BLOCKED_CONFLICTING_MODULE_ATTRIBUTES: " + name);
         if (dependencies && Path.GetFileNameWithoutExtension(path) != name)
             throw new IOException("BLOCKED_DEPENDENCY_MODULE_FILENAME: " + name);
-        return new(name, core, dependencies, requires);
+        return new(name, core, dependencies, requires, ConverterReferences(reader));
     }
     PreparedPlugin[] PlanPlugins(PluginArtifact[] artifacts) {
         ValidateSelection(artifacts);
@@ -154,8 +154,7 @@ public sealed partial class SharedRuntime {
         ValidateDependenciesConfig(directory, result.ToArray(), ReadModule(ResolvePlugin(owner)).DynamicDependencies);
         return result.OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
     }
-    SupportFile[] PinSupport(ServerProfile profile, PluginArtifact[] artifacts) {
-        var plugins = PlanPlugins(artifacts);
+    SupportFile[] PinSupport(ServerProfile profile, PreparedPlugin[] plugins) {
         string serverRoot = workspace.ServerDirectory(profile);
         var result = new List<SupportFile>();
         foreach (var plugin in plugins.Where(p => p.Metadata.Directory != null && p.Metadata.RequiresCore is null)) {

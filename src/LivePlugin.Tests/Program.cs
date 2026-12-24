@@ -1,5 +1,14 @@
 using UTSLManager;
 
+if (args is ["--preflight"]) {
+    LauncherCompatibilityTests.Run();
+    return;
+}
+if (args is ["--receipts"]) {
+    await UTSLManager.Host.ServerManager.CheckReceipts();
+    return;
+}
+
 var home=Directory.CreateTempSubdirectory("utsl-manager-live-").FullName;
 Json.Save(Path.Combine(home,"依赖/layout-v3.json"),new{ schema=3 });
 var ws=new Workspace(home);

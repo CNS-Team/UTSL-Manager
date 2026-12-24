@@ -112,12 +112,11 @@ public sealed partial class SharedRuntime(Workspace workspace) {
         lock (Gate) {
             using var lease = LockPluginLibrary();
             string path = SelectionPath(profile);
-            ValidateSelection(selection.Plugins);
-            foreach (var artifact in selection.Plugins) ResolvePlugin(artifact);
-            // Engine revisions are checked by Prepare, so a failed revision can still be inspected in the UI.
+            var plugins = PlanPlugins(selection.Plugins);
             if (selection.EngineRevision is { } revision) ValidateHash(revision);
-            var support = PinSupport(profile, selection.Plugins);
-            Json.Save(path, new SelectionDocument(selection.Enabled, selection.Plugins, selection.EngineRevision, support));
+            var next = new SelectionDocument(selection.Enabled, selection.Plugins, selection.EngineRevision, PinSupport(profile, plugins));
+            CheckCompatibility(profile, next, plugins);
+            Json.Save(path, next);
         }
     }
     // Explicit migration only: retain exact module owner/support bytes but drop
@@ -155,10 +154,16 @@ public sealed partial class SharedRuntime(Workspace workspace) {
             ValidateId(profile.Id);
             ValidateLeaf(profile.Executable);
             var selection = ReadSelection(profile);
+            var plugins = selection.Enabled ? PlanPlugins(selection.Plugins) : [];
             string originalExe = Safe(source, profile.Executable);
             AssertNoSandboxTransaction(profile);
             bool named = NamedSandboxesEnabled(profile);
             if (named) AssertSandboxStopped(profile, source);
+            // Prepare already verifies the full image. Use that same manifest for preflight
+            // and assembly of the sandbox, before creating a new generation.
+            (EngineArtifact, EngineManifest)? verified = selection.Enabled && selection.EngineRevision is { } revision
+                ? new EngineLibrary(workspace).ResolveWithManifest(revision) : null;
+            CheckCompatibility(profile, selection, plugins, checkProviders:false, verified:verified);
             if (!selection.Enabled) return new(source, originalExe, "", "");
             string generation = Guid.NewGuid().ToString("N");
             string? directory = null;
@@ -170,14 +175,11 @@ public sealed partial class SharedRuntime(Workspace workspace) {
                     do { directory = Safe(parent, "run-" + run++.ToString("D4")); } while (Directory.Exists(directory));
                     Directory.CreateDirectory(directory);
                 } else if (sandbox.ReuseCandidate is null) directory = sandbox.Pending;
-                var plugins = PlanPlugins(selection.Plugins);
                 string engineRoot = source;
                 var code = new List<CodeFile>();
-                if (selection.EngineRevision is { } revision) {
-                    var (engine, manifest) = new EngineLibrary(workspace).ResolveWithManifest(revision);
+                if (verified is { } image) {
+                    var (engine, manifest) = image;
                     engineRoot = engine.Directory;
-                    if (!manifest.Executable.Equals(profile.Executable, StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("BLOCKED_ENGINE_EXECUTABLE_MISMATCH: " + manifest.Executable);
                     foreach (var file in manifest.Files) {
                         ValidateRelative(file.Path);
                         if (!IsRuntimeCodePath(file.Path))

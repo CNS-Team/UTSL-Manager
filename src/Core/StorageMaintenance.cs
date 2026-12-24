@@ -300,6 +300,13 @@ public sealed partial class SharedRuntime {
     RestorePlan PlanRestore(StorageScope scope, string id) {
         CheckNoRestore(scope);
         var target = ReadBackup(scope, id, verify: true).Files;
+        // The engine can change between preview and restore. Check the target files, so a
+        // compatible backup can also repair a mismatched live configuration.
+        if (target.Any(f => EngineConfigs.Any(c => c.Path.Equals(f.Path, StringComparison.OrdinalIgnoreCase)))) {
+            var selection = ReadSelection(scope.Profile);
+            CheckCompatibility(scope.Profile, selection, selection.Enabled ? PlanPlugins(selection.Plugins) : [],
+                backup: Payload(scope, id));
+        }
         var current = Inventory(scope);
         var before = current.ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase);
         var after = target.ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase);

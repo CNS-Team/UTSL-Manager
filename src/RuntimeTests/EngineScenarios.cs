@@ -146,6 +146,7 @@ static class EngineScenarios {
                 AddDependencies(f.Source(0), v1);
                 var library = new EngineLibrary(f.Workspace);
                 var artifact = library.Import(f.Profiles[0]);
+                f.Runtime.SaveSelection(f.Profiles[0], new(true, [], artifact.Revision));
                 string target = Path.Combine(artifact.Directory, "lib", "Fixture.Dependency.dll");
                 if (scenario == "changed-dependency") File.AppendAllText(target, "tampered");
                 if (scenario == "missing-dependency") File.Delete(target);
@@ -156,7 +157,9 @@ static class EngineScenarios {
                     Json.Save(path, manifest with { Files = manifest.Files.Skip(1).ToArray() });
                 }
                 e.Check("engine/" + scenario + "-resolve-rejected", Helpers.Rejected(() => library.Resolve(artifact.Revision), out string reason), reason);
-                f.Runtime.SaveSelection(f.Profiles[0], new(true, [], artifact.Revision));
+                if (scenario == "manifest-corruption")
+                    e.Check("engine/manifest-corruption-repin-rejected", Helpers.Rejected(() =>
+                        f.Runtime.SaveSelection(f.Profiles[0], new(true, [], artifact.Revision)), out reason), reason);
                 e.Check("engine/" + scenario + "-prepare-rejected", Helpers.Rejected(() => f.Prepare(0), out reason), reason);
                 return Task.CompletedTask;
             });

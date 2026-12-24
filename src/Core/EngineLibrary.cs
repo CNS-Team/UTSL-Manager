@@ -38,6 +38,7 @@ public sealed class EngineLibrary(Workspace workspace) {
         .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Revision, StringComparer.Ordinal).ToArray();
 
     internal (EngineArtifact Artifact, EngineManifest Manifest) ResolveWithManifest(string revision) => Read(revision, verifyFiles: true);
+    internal (EngineArtifact Artifact, EngineManifest Manifest) ReadManifest(string revision) => Read(revision, verifyFiles: false);
     public EngineArtifact Resolve(string revision) => ResolveWithManifest(revision).Artifact;
     public EngineManifest Manifest(string revision) => ResolveWithManifest(revision).Manifest;
 

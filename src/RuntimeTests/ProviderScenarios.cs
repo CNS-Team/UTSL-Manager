@@ -61,19 +61,25 @@ static class ProviderScenarios {
                 .All(file => File.Exists(Path.Combine(first.Directory, file.Path)) && Hashes.FileSha(Path.Combine(first.Directory, file.Path)) == file.Sha256));
             e.Check("provider/" + label + "/retrieved-inputs-unmodified", inputHashes.All(pair => Hashes.FileSha(pair.Key) == pair.Value));
             string config = Path.Combine(source, "plugins/TShockAPI/dependencies.json");
+            string pin = Path.Combine(f.Workspace.Data, "runtime-selections", f.Profiles[0].Id + ".json");
+            string saved = Hashes.FileSha(pin);
             byte[] originalConfig = File.ReadAllBytes(config);
             File.AppendAllText(config, "\n");
-            f.Runtime.SaveSelection(f.Profiles[0], selection);
-            e.Check("provider/" + label + "/unverified-support-combination-blocked", Helpers.Rejected(() => f.Prepare(0), out string supportReason)
-                && supportReason.Contains("BLOCKED_OPEN_DYNAMIC_MODULE_DEPENDENCIES", StringComparison.Ordinal), supportReason);
+            e.Check("provider/" + label + "/unverified-support-combination-blocked", Helpers.Rejected(() =>
+                f.Runtime.SaveSelection(f.Profiles[0], selection), out string supportReason)
+                && supportReason.Contains("BLOCKED_OPEN_DYNAMIC_MODULE_DEPENDENCIES", StringComparison.Ordinal)
+                && Hashes.FileSha(pin) == saved, supportReason);
             File.WriteAllBytes(config, originalConfig);
             f.Runtime.SaveSelection(f.Profiles[0], selection);
+            saved = Hashes.FileSha(pin);
             string wrongOwner = Path.Combine(source, "plugins/CustomPlayer/CustomPlayer.dll");
             File.AppendAllText(wrongOwner, "fixture-unverified-owner");
             var changedOwner = f.Runtime.Import([wrongOwner]).Single();
-            f.Runtime.SaveSelection(f.Profiles[0], selection with { Plugins = artifacts.Select(artifact => artifact.Name == "CustomPlayer" ? changedOwner : artifact).ToArray() });
-            e.Check("provider/" + label + "/unverified-owner-blocked", Helpers.Rejected(() => f.Prepare(0), out string ownerReason)
-                && ownerReason.Contains("BLOCKED_OPEN_DYNAMIC_MODULE_DEPENDENCIES", StringComparison.Ordinal), ownerReason);
+            var wrong = selection with { Plugins = artifacts.Select(artifact => artifact.Name == "CustomPlayer" ? changedOwner : artifact).ToArray() };
+            e.Check("provider/" + label + "/unverified-owner-blocked", Helpers.Rejected(() =>
+                f.Runtime.SaveSelection(f.Profiles[0], wrong), out string ownerReason)
+                && ownerReason.Contains("BLOCKED_OPEN_DYNAMIC_MODULE_DEPENDENCIES", StringComparison.Ordinal)
+                && Hashes.FileSha(pin) == saved, ownerReason);
             e.Check("provider/" + label + "/source-executable-never-started", Helpers.ProcessesUnder(actualSource).Length == 0);
         });
     }

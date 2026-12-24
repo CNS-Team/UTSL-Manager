@@ -44,7 +44,9 @@ public sealed partial class SharedRuntime {
             if(!old.Enabled) throw new IOException("请先启用此服的独立沙箱");
             var before=old.Plugins.SingleOrDefault(p=>string.Equals(p.Name,artifact.Name,StringComparison.OrdinalIgnoreCase));
             var chosen=before==null ? [.. old.Plugins,artifact] : old.Plugins.Select(a=>a==before ? artifact : a).ToArray();
-            var candidate=PlanPlugins(chosen).Single(x=>x.Artifact==artifact);
+            var plugins=PlanPlugins(chosen);
+            CheckCompatibility(profile,old,plugins,checkProviders:false);
+            var candidate=plugins.Single(x=>x.Artifact==artifact);
             bool hold=candidate.Metadata.Directory!=null ||
                 !string.Equals(artifact.FileName,artifact.Name+".dll",StringComparison.OrdinalIgnoreCase) ||
                 before!=null && (before.FileName!=artifact.FileName || ReadModule(ResolvePlugin(before)).Directory!=null);
@@ -69,7 +71,8 @@ public sealed partial class SharedRuntime {
                 throw new IOException("原插件选版不符");
             var selected=before==null ? [.. old.Plugins,plan.Candidate] :
                 old.Plugins.Select(a=>a==before ? plan.Candidate : a).ToArray();
-            var next=PlanPlugins(selected).Single(x=>x.Artifact==plan.Candidate);
+            var plugins=PlanPlugins(selected);
+            var next=plugins.Single(x=>x.Artifact==plan.Candidate);
             var support=old.Support;
             if (next.Source!=plan.Source) throw new IOException("插件库已变化");
             if (next.Metadata.Directory!=null || before!=null && ReadModule(ResolvePlugin(before)).Directory!=null) {
@@ -78,7 +81,9 @@ public sealed partial class SharedRuntime {
                 if (!File.Exists(binding)) WriteNewJson(binding,new SupportBinding(next.Metadata.Name,next.Artifact.Sha256,files));
                 support=[..(support??[]).Where(f=>f.Module!=next.Metadata.Name),..files];
             }
-            Json.Save(path,old with { Plugins=selected, Support=support });
+            var updated=old with { Plugins=selected, Support=support };
+            CheckCompatibility(profile,updated,plugins);
+            Json.Save(path,updated);
         }
     }
 
@@ -95,12 +100,14 @@ public sealed partial class SharedRuntime {
             if(!old.Enabled || before!=plan.Previous) throw new IOException("原插件选版不符");
             PluginArtifact[] selected=before==null ? [.. old.Plugins,plan.Candidate] :
                 old.Plugins.Select(a=>a==before ? plan.Candidate : a).ToArray();
-            ValidateSelection(selected);
-            if(PlanPlugins(selected).Single(a=>a.Artifact==plan.Candidate).Source!=plan.Source)
+            var plugins=PlanPlugins(selected);
+            CheckCompatibility(profile,old,plugins,checkProviders:false);
+            if(plugins.Single(a=>a.Artifact==plan.Candidate).Source!=plan.Source)
                 throw new IOException("插件库已变化，请重新预检");
             if(!apply) return;
-            var support=PinSupport(profile,selected);
-            Json.Save(path,old with { Plugins=selected,Support=support });
+            var updated=old with { Plugins=selected,Support=PinSupport(profile,plugins) };
+            CheckCompatibility(profile,updated,plugins);
+            Json.Save(path,updated);
         }
     }
 

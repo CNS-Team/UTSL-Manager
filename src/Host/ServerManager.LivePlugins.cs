@@ -5,8 +5,24 @@ namespace UTSLManager.Host;
 
 sealed partial class ServerManager {
     sealed record Target(ServerProfile Profile, PluginPlan Plan, ProcessIdentity? Identity, LivePluginResponse Check);
-    sealed record Batch(string Id,long Until,List<Target> Targets);
+    sealed record Batch(string Id,long Until,List<Target> Targets,string Operation);
     Batch? preview;
+    sealed class PluginRejected(string message) : IOException(message);
+
+    string ReceiptPath(ServerProfile profile,string? ticket) {
+        if (!Guid.TryParseExact(ticket,"N",out var id) || id==Guid.Empty)
+            throw new IOException("操作编号无效");
+        return Workspace.Under(workspace.Data,"plugin-maintenance/"+profile.Id+"/receipts/"+id.ToString("N")+".json");
+    }
+
+    Reply Receipt(Request request) {
+        var profile=workspace.Load().Single(p=>p.Id==request.Id);
+        var path=ReceiptPath(profile,request.Value);
+        if(!File.Exists(path) || new FileInfo(path).Length>131072) return new(false,"没有对应操作的执行回执，勿重发");
+        var result=Json.Decode<PluginExecution>(File.ReadAllText(path));
+        if(result.Ticket!=request.Value || result.ProfileId!=profile.Id) return new(false,"回执与目标不匹配");
+        return new(true,result.Message) { Execution=result };
+    }
 
     static bool SameHash(string? a,string? b) => string.Equals(a??"",b??"",StringComparison.OrdinalIgnoreCase);
 
@@ -23,7 +39,10 @@ sealed partial class ServerManager {
         await writer.WriteLineAsync(Json.Encode(new {Action=action,Value=value,Cursor=identity.Pid}).AsMemory(),ct);
         var result=Json.Decode<LivePluginResponse>(await reader.ReadLineAsync(ct) ?? throw new IOException("未收到插件回执"));
         if (session.Terminal?.Identity!=identity || !identity.IsCurrent()) throw new IOException("实例已变化，需重新核对实际版本");
-        if (!result.Ok) throw new IOException(string.IsNullOrWhiteSpace(result.Message) ? "此实例未支持在线插件管理，请安排维护" : result.Message);
+        if (!result.Ok && result.Status=="error")
+            throw new PluginRejected(string.IsNullOrWhiteSpace(result.Message) ? "实例拒绝操作，请核对记录" : result.Message);
+        if (!result.Ok || action=="plugin-status" && result.Status!="status")
+            throw new IOException("实例回执不完整，结果待核对");
         return result;
     }
 
@@ -33,7 +52,9 @@ sealed partial class ServerManager {
         var held=new List<SemaphoreSlim>();
         var lines=new List<string>();
         string current="";
+        PluginExecution? execution=null;
         try {
+            if(request.Action=="live-receipt") return Receipt(request);
             if (stopQueue.Active || startupQueue.Active) return new(false,"请等待启停完成");
             var runtime=new SharedRuntime(workspace);
             var profiles=workspace.Load();
@@ -76,7 +97,7 @@ sealed partial class ServerManager {
                 var plan=runtime.PlanPlugin(profile,artifact);
                 runtime.CheckStaged(profile,plan);
                 preview=new(Guid.NewGuid().ToString("N"),Environment.TickCount64+240000,
-                    [new(profile,plan,session.Terminal?.Identity,new(true,"staged",""))]);
+                    [new(profile,plan,session.Terminal?.Identity,new(true,"staged",""))],"staged");
                 return new(true,$"{profile.Name} · 停服选版 · {artifact.Name} {plan.Previous?.Version??"新增"} → {artifact.Version} · 下次启动加载",Path:preview.Id);
             }
 
@@ -108,6 +129,8 @@ sealed partial class ServerManager {
                         check=await PluginRequest(session,identity,reload ? "plugin-reload-check" : "plugin-check",plan.Source);
                         if(!SameHash(check.Sha256,artifact.Sha256) || check.Status is not ("ready" or "pending" or "same"))
                             throw new IOException("候选版本与插件库不一致");
+                        if(check.Status=="ready" && string.IsNullOrWhiteSpace(check.Ticket))
+                            throw new IOException("实例未返回执行票据，请重新检查");
                         if(check.Status=="ready" && !SameHash(check.Previous,plan.Previous?.Sha256))
                             throw new IOException("运行版和已保存选版不一致，请先核对");
                     }
@@ -117,7 +140,7 @@ sealed partial class ServerManager {
                     targets.Add(new(profile,plan,identity,check));
                     lines.Add($"{profile.Name} · {(check.Status=="pending" ? "仅暂存 · " : "")}{check.Message}");
                 }
-                preview=new(Guid.NewGuid().ToString("N"),Environment.TickCount64+240000,targets);
+                preview=new(Guid.NewGuid().ToString("N"),Environment.TickCount64+240000,targets,request.Action[5..]);
                 return new(true,string.Join("\n",lines),Path:preview.Id,Artifacts:[artifact]);
             }
 
@@ -148,40 +171,49 @@ sealed partial class ServerManager {
                     message="已是目标版本，跳过";
                 } else {
                     var identity=t.Identity ?? throw new IOException("实例不可用");
+                    var receiptPath=ReceiptPath(t.Profile,batch.Id);
+                    void RecordExecution(string outcome,string detail) {
+                        var entry=new PluginExecution(batch.Id,t.Profile.Id,batch.Operation,item.Name,item.Sha256,
+                            identity.Pid,identity.StartedUtcTicks,outcome,detail);
+                        Json.Save(receiptPath,entry);
+                        if(batch.Targets.Count==1) execution=entry;
+                    }
+                    RecordExecution("confirming","确认已提交，执行结果待核对");
                     runtime.RecordPlugin(t.Profile,plan,"confirming","等待实例确认，勿重复初始化");
-                    bool reinitialize=status=="ready" && plan.Previous==item;
+                    bool reinitialize=batch.Operation=="reload";
                     try {
                         var response=status=="same"
                             ? await PluginRequest(session,identity,"plugin-status",item.Name)
                             : await PluginRequest(session,identity,"plugin-apply",t.Check.Ticket);
-                        if(!SameHash(response.Sha256,item.Sha256)) throw new IOException("实例回执与选版不一致");
+                        if(response.Status!=(status=="same" ? "status" : "applied") || !SameHash(response.Sha256,item.Sha256))
+                            throw new IOException("实例未确认执行或摘要与候选不一致");
                         if(!reinitialize) runtime.CommitPlugin(t.Profile,plan);
+                        message=reinitialize ? "已重新初始化并保留运行状态" : "已生效并保存下次启动版本";
+                        status="applied";
+                        RecordExecution(status,message);
                     } catch (Exception e) {
-                        // Missing acknowledgement is not proof of failure. Reconcile via a read-only lookup.
-                        if(status=="ready" && plan.Previous==item) {
-                            // A matching SHA cannot prove that a same-version reinitialization succeeded.
-                            runtime.RecordPlugin(t.Profile,plan,"unconfirmed",e.Message);
-                            throw;
-                        }
-                        var seen=await PluginRequest(session,identity,"plugin-status",item.Name);
-                        if(!SameHash(seen.Sha256,item.Sha256)) {
-                            runtime.RecordPlugin(t.Profile,plan,"failed",e.Message);
-                            throw;
-                        }
-                        if(runtime.GetSelection(t.Profile).Plugins.All(x=>x!=item))
-                            runtime.CommitPlugin(t.Profile,plan);
+                        // A transport error or a matching current image proves no execution.
+                        // Never repair a pin or advance to another target on an unknown outcome.
+                        string outcome=e is PluginRejected ? "failed" : "unconfirmed";
+                        RecordExecution(outcome,e is PluginRejected && !e.Message.Contains('\\') ? e.Message : "执行结果待核对");
+                        runtime.RecordPlugin(t.Profile,plan,outcome,e.Message);
+                        throw;
                     }
-                    message=reinitialize ? "已重新初始化并保留运行状态" : "已生效并保存下次启动版本";
-                    status="applied";
                 }
                 runtime.RecordPlugin(t.Profile,plan,status,message);
+                if(batch.Targets.Count>1 && status is "applied" or "same") {
+                    var seen=await PluginRequest(session,t.Identity!,"plugin-status",item.Name);
+                    if(seen.Status!="status" || !SameHash(seen.Sha256,item.Sha256) ||
+                        !runtime.GetSelection(t.Profile).Plugins.Contains(item))
+                        throw new IOException("运行或启动摘要未确认，请按编号核对 "+batch.Id);
+                }
                 lines.Add(current+" · "+message);
-                workspace.Audit("live-plugin",t.Profile.Id,new {item.Name,item.Sha256,previous=plan.Previous?.Sha256,status});
+                workspace.Audit("live-plugin",t.Profile.Id,new {ticket=batch.Id,item.Name,item.Sha256,previous=plan.Previous?.Sha256,status});
             }
-            return new(true,string.Join("\n",lines));
+            return new(true,string.Join("\n",lines)) { Execution=execution };
         } catch (Exception e) {
             lines.Add(current+" · 已停止后续操作 · "+e.Message);
-            return new(false,string.Join("\n",lines));
+            return new(false,string.Join("\n",lines)) { Execution=execution };
         } finally {
             foreach (var gate in held) gate.Release();
             startupGate.Release();
