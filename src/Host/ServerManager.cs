@@ -409,6 +409,7 @@ sealed partial class ServerManager(Workspace workspace) {
                         cancel.ThrowIfCancellationRequested();
                         lock (filesGate) prepared = new SharedRuntime(workspace).Prepare(profile);
                         cancel.ThrowIfCancellationRequested();
+                        await DatabaseReadiness.EnsureAsync(workspace, profile, cancel);
                     }
                     lock (lifecycleSync) {
                     cancel.ThrowIfCancellationRequested();

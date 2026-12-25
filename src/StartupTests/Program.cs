@@ -4,13 +4,15 @@ using System.Net.Sockets;
 using System.Text.Json;
 using UTSLManager;
 
+if (args is ["--stdio"]) return DatabaseFixture.Worker();
+bool databaseOnly = args is [_, _, _, "--database-only"];
 string output=Path.GetFullPath(args[0]), host=Path.GetFullPath(args[1]), probe=Path.GetFullPath(args[2]);
 if(Directory.Exists(output))throw new IOException("Do not overwrite evidence");Directory.CreateDirectory(output);
 var checks=new List<object>();int passed=0,failed=0;
 void Check(string name,bool pass){checks.Add(new{name,pass});if(pass)passed++;else failed++;Console.WriteLine((pass?"PASS ":"FAIL ")+name);}
 int FreePort(){var socket=new TcpListener(IPAddress.Loopback,0);socket.Start();int p=((IPEndPoint)socket.LocalEndpoint).Port;socket.Stop();return p;}
 async Task Wait(HostClient client){for(int i=0;i<200;i++){if((await client.Send(new("list"))).StartupQueue?.Active!=true)return;await Task.Delay(100);}throw new IOException("Fixture queue stuck");}
-foreach(string scenario in new[]{"ordered","timeout-status","early-exit","autostart"}){
+if (!databaseOnly) foreach(string scenario in new[]{"ordered","timeout-status","early-exit","autostart"}){
     var ws=new Workspace(Path.Combine(output,scenario));var profiles=new List<ServerProfile>();
     foreach(int index in new[]{0,1}){
         string dir=Path.Combine(ws.Servers,index==0?"0.PigeonGame":"1.PigeonLive");Directory.CreateDirectory(dir);
@@ -68,11 +70,16 @@ foreach(string scenario in new[]{"ordered","timeout-status","early-exit","autost
     }
 }
 // Stop fixtures exercise the real IPC host, REST saves and exact ConPTY processes.
-(Workspace Ws, List<ServerProfile> Profiles, HostClient Client) StopFixture(string name, int count = 2) {
-    var ws = new Workspace(Path.Combine(output, name));
+(Workspace Ws, List<ServerProfile> Profiles, HostClient Client) StopFixture(string name, int count = 2, string[]? folders = null) {
+    string root = Path.Combine(output, name);
+    if (folders != null) {
+        root = Path.Combine(root, "UTSL-Manager");
+        Json.Save(Path.Combine(root, "依赖", "layout-v3.json"), new { schema = 3 });
+    }
+    var ws = new Workspace(root);
     var profiles = new List<ServerProfile>();
     for (int i = 0; i < count; i++) {
-        string dir = Path.Combine(ws.Servers, i + ".Fixture"); Directory.CreateDirectory(dir);
+        string dir = Path.Combine(ws.Servers, folders?[i] ?? i + ".Fixture"); Directory.CreateDirectory(dir);
         foreach (string file in Directory.GetFiles(probe)) File.Copy(file, Path.Combine(dir, Path.GetFileName(file)));
         File.Copy(Path.Combine(probe, "Manager.ConsoleProbe.exe"), Path.Combine(dir, "UnifierTSL.exe"));
         Directory.CreateDirectory(Path.Combine(dir, "config", "TShockAPI"));
@@ -100,6 +107,33 @@ async Task CleanupStop(Workspace ws, HostClient client, string name) {
     Check(name + "-cleanup-no-owned-process", end.Servers!.All(s => s.Identity == null));
     Check(name + "-clean-host-shutdown", (await client.Send(new("shutdown-host"))).Ok);
 }
+foreach (string action in new[] { "start", "start-all" }) {
+    string name = "database-" + action;
+    var (ws, profiles, client) = StopFixture(name, 3, ["0.PigeonGame", "1.PigeonLive", "2.PigeonRPG"]);
+    foreach (var profile in profiles) File.WriteAllText(DatabaseFixture.Config(ws, profile), DatabaseFixture.MySql);
+    await client.EnsureStarted();
+    try {
+        Check(name + "-accepted", (await client.Send(new(action, action == "start" ? "s0" : null))).Ok);
+        await Wait(client);
+        var blocked = await client.Send(new("list"));
+        Check(name + "-missing-worker-blocks", blocked.Servers!.All(s => s.Identity == null)
+            && blocked.StartupQueue!.Message.Contains("数据库"));
+        if (action == "start-all") await DatabaseFixture.Exercise(ws, profiles, client, Wait, WaitStop, Check);
+    } finally { await CleanupStop(ws, client, name); }
+}
+{
+    const string name = "database-independent";
+    var (ws, profiles, client) = StopFixture(name, 2, ["0.PigeonGame", "3.Standalone"]);
+    File.WriteAllText(DatabaseFixture.Config(ws, profiles[0]), """{"数据库":{"类型":"SQLite"}}""");
+    File.WriteAllText(DatabaseFixture.Config(ws, profiles[1]), DatabaseFixture.MySql);
+    await client.EnsureStarted();
+    try {
+        Check(name + "-accepted", (await client.Send(new("start-all"))).Ok);
+        await Wait(client);
+        Check(name + "-both-ready-without-console", (await client.Send(new("list"))).Servers!.All(s => s.State == "RUNNING"));
+    } finally { await CleanupStop(ws, client, name); }
+}
+if (databaseOnly) return Finish();
 foreach (bool all in new[] { true, false }) {
     string name = all ? "cancel-all" : "cancel-single";
     var (ws, profiles, client) = StopFixture(name);
@@ -240,4 +274,9 @@ foreach (string mode in new[] { "status-fail", "body-fail", "nested-fail", "http
         Check(name + "-only-one-off-after-retry", ProbeEvents(ws, profiles[0]).Count(e => e.GetProperty("action").GetString() == "off") == 1);
     } finally { await CleanupStop(ws, client, name); }
 }
-Json.Save(Path.Combine(output,"result.json"),new{passed,failed,checks,scope="actual manager/ConPTY processes with local REST/world-console fixtures; not native world load, UI dispatcher latency or player E2E",productionTouched=false});Console.WriteLine($"RESULT passed={passed} failed={failed}");return failed==0?0:1;
+return Finish();
+int Finish() {
+    Json.Save(Path.Combine(output,"result.json"),new{passed,failed,checks,scope="actual manager/ConPTY processes with local REST/world-console fixtures; not native world load, UI dispatcher latency or player E2E",productionTouched=false});
+    Console.WriteLine($"RESULT passed={passed} failed={failed}");
+    return failed==0?0:1;
+}
